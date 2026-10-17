@@ -1,0 +1,2 @@
+# Matchmaker's simulation-mode audio score following API.
+pymatchmaker>=0.3.0
