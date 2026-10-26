@@ -48,10 +48,16 @@ From the project directory:
 python RecordingTest1.py
 ```
 
-The demo uses `C_Major_Scale.musicxml`, follows `Cmaj.mp3` with Matchmaker's `arzt` method, and displays the estimated score position in beats. To choose another method supported by your Matchmaker installation, pass its name:
+The demo defaults to `C_Major_Scale.musicxml` and `Cmaj.mp3`, follows the recording with Matchmaker's `arzt` method, and displays the estimated score position in beats. Override either file by passing its path:
 
 ```bash
-python RecordingTest1.py --method dixon
+python RecordingTest1.py --score path/to/score.musicxml --audio path/to/performance.mp3
 ```
 
-Run `python RecordingTest1.py --help` to see the command-line options.
+To choose another method supported by your Matchmaker installation, pass its name with `--method`. Use `--no-playback` to run score following without launching `ffplay`.
+
+```bash
+python RecordingTest1.py --method dixon --no-playback
+```
+
+Run `python RecordingTest1.py --help` to see all command-line options.

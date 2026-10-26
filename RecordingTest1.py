@@ -1,83 +1,124 @@
+"""Follow a performance recording against a MusicXML score."""
+
 import argparse
 import datetime
+import shutil
+import subprocess
 import warnings
 from pathlib import Path
-import subprocess
+from typing import Iterator
 
-# Matchmaker/Partitura emit informational warnings during score and audio
-# feature setup. Keep the position display readable while experimenting.
-warnings.filterwarnings("ignore", message="Be advised that the 'ignore_invisible_objects'")
-warnings.filterwarnings("ignore", message="Trying to estimate tuning from empty frequency set")
+# Keep Matchmaker/Partitura setup warnings from cluttering the position display.
+warnings.filterwarnings(
+    "ignore", message="Be advised that the 'ignore_invisible_objects'"
+)
+warnings.filterwarnings(
+    "ignore", message="Trying to estimate tuning from empty frequency set"
+)
 
 from matchmaker import Matchmaker
 
 
+ROOT_DIR = Path(__file__).resolve().parent
+DEFAULT_SCORE_FILE = ROOT_DIR / "C_Major_Scale.musicxml"
+DEFAULT_AUDIO_FILE = ROOT_DIR / "Cmaj.mp3"
+DEFAULT_METHOD = "arzt"
 
 
-ROOT_DIR = Path(__file__).parent
-SCORE_FILE = ROOT_DIR / "C_Major_Scale.musicxml"
-PERFORMANCE_AUDIO_FILE = ROOT_DIR / "Cmaj.mp3"
+def existing_file(value: str) -> Path:
+    """Return a file path, raising an argparse error if it does not exist."""
+    path = Path(value).expanduser()
+    if not path.is_file():
+        raise argparse.ArgumentTypeError(f"file does not exist: {path}")
+    return path.resolve()
 
-def main():
-    # Parse command line arguments
+
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run Matchmaker and evaluate the results (only in simulation mode)"
+        description="Follow an audio performance against a score with Matchmaker."
     )
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--audio", action="store_true", help="Use audio input mode")
-    # group.add_argument("--midi", action="store_true", help="Use MIDI input mode")
+    parser.add_argument(
+        "--score",
+        type=existing_file,
+        default=DEFAULT_SCORE_FILE,
+        metavar="PATH",
+        help=f"MusicXML score file (default: {DEFAULT_SCORE_FILE.name})",
+    )
+    parser.add_argument(
+        "--audio",
+        type=existing_file,
+        default=DEFAULT_AUDIO_FILE,
+        metavar="PATH",
+        help=f"performance audio file (default: {DEFAULT_AUDIO_FILE.name})",
+    )
     parser.add_argument(
         "--method",
-        type=str,
-        default=None,
-        help="Score following method (e.g., arzt, dixon, outerhmm, audio_outerhmm)",
+        default=DEFAULT_METHOD,
+        metavar="NAME",
+        help=f"score following method (default: {DEFAULT_METHOD})",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--no-playback",
+        action="store_true",
+        help="do not play the audio through ffplay while following the score",
+    )
+    return parser.parse_args()
 
-    input_mode = "audio"
-    performance_file = PERFORMANCE_AUDIO_FILE
 
-    print(f"Running matchmaker with the score file ({SCORE_FILE})...")
+def display_positions(positions: Iterator[float]) -> None:
+    """Print Matchmaker's estimated beat position as it becomes available."""
+    for position in positions:
+        timestamp = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        print(
+            f"\r[{timestamp}] Current beat position: {position:.2f}",
+            end="",
+            flush=True,
+        )
+    print()
+
+
+def start_playback(audio_file: Path) -> subprocess.Popen[bytes]:
+    ffplay = shutil.which("ffplay")
+    if ffplay is None:
+        raise RuntimeError(
+            "ffplay was not found on PATH; install FFmpeg or use --no-playback"
+        )
+    return subprocess.Popen(
+        [ffplay, "-nodisp", "-autoexit", "-loglevel", "quiet", str(audio_file)]
+    )
+
+
+def stop_playback(player: subprocess.Popen[bytes]) -> None:
+    """Stop ffplay if score following ended before the recording did."""
+    if player.poll() is None:
+        player.terminate()
+        try:
+            player.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            player.kill()
+            player.wait()
+
+
+def main() -> None:
+    args = parse_args()
+    print(f"Running Matchmaker with score: {args.score}")
+    print(f"Following audio: {args.audio}")
+    print(f"Method: {args.method}")
     print("-" * 50)
 
-    if args.method is not None:
-        method = args.method
-    else:
-        method = "pthmm" if input_mode == "midi" else "arzt"
-
-    audio_player = subprocess.Popen(
-        [
-            "ffplay",
-            "-nodisp",
-            "-autoexit",
-            "-loglevel",
-            "quiet",
-            str(PERFORMANCE_AUDIO_FILE),
-        ]
-    )
-
+    player = start_playback(args.audio) if not args.no_playback else None
     try:
-        mm = Matchmaker(
-            score_file=SCORE_FILE,
-            performance_file=performance_file,
-            input_type=input_mode,
-            method=method,
+        matchmaker = Matchmaker(
+            score_file=args.score,
+            performance_file=args.audio,
+            input_type="audio",
+            method=args.method,
             wait=True,
         )
-
-        # Run score following at the recording's playback speed.
-        # Disable Matchmaker's progress bar so it does not overwrite the
-        # position display in the terminal.
-        for current_position in mm.run(verbose=False):
-            timestamp = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
-            print(
-                f"\r[{timestamp}] Current beat position: {current_position:.2f}",
-                end="",
-                flush=True,
-            )
-        print()
+        display_positions(matchmaker.run(verbose=False))
     finally:
-        audio_player.wait()
+        if player is not None:
+            stop_playback(player)
 
 
 if __name__ == "__main__":
