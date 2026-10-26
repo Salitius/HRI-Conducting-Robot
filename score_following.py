@@ -20,9 +20,9 @@ from matchmaker import Matchmaker
 
 
 ROOT_DIR = Path(__file__).resolve().parent
-DEFAULT_SCORE_FILE = ROOT_DIR / "C_Major_Scale.musicxml"
-DEFAULT_AUDIO_FILE = ROOT_DIR / "Cmaj.mp3"
-DEFAULT_METHOD = "arzt"
+DEFAULT_SCORE_FILE = ROOT_DIR / "Score2.musicxml"
+DEFAULT_AUDIO_FILE = ROOT_DIR / "newscore.mp3"
+DEFAULT_METHOD = "outerhmm"
 
 
 def existing_file(value: str) -> Path:
@@ -66,15 +66,12 @@ def parse_args() -> argparse.Namespace:
 
 
 def display_positions(positions: Iterator[float]) -> None:
-    """Print Matchmaker's estimated beat position as it becomes available."""
+    """Print each estimated beat position on its own line."""
     for position in positions:
         timestamp = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        print(
-            f"\r[{timestamp}] Current beat position: {position:.2f}",
-            end="",
-            flush=True,
-        )
-    print()
+        print(f"[{timestamp}] Current beat position: {position:.2f}", flush=True)
+
+        
 
 
 def start_playback(audio_file: Path) -> subprocess.Popen[bytes]:
