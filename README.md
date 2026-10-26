@@ -45,19 +45,19 @@ Install FFmpeg separately and confirm that `ffplay` can be run from a terminal.
 From the project directory:
 
 ```bash
-python RecordingTest1.py
+python score_following.py
 ```
 
 The demo defaults to `C_Major_Scale.musicxml` and `Cmaj.mp3`, follows the recording with Matchmaker's `arzt` method, and displays the estimated score position in beats. Override either file by passing its path:
 
 ```bash
-python RecordingTest1.py --score path/to/score.musicxml --audio path/to/performance.mp3
+python score_following.py --score path/to/score.musicxml --audio path/to/performance.mp3
 ```
 
 To choose another method supported by your Matchmaker installation, pass its name with `--method`. Use `--no-playback` to run score following without launching `ffplay`.
 
 ```bash
-python RecordingTest1.py --method dixon --no-playback
+python score_following.py --method dixon --no-playback
 ```
 
-Run `python RecordingTest1.py --help` to see all command-line options.
+Run `python score_following.py --help` to see all command-line options.
