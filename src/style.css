@@ -79,7 +79,7 @@ h1, h2, p { margin: 0; }
 .meta-label { padding-left: 4px; color: #81776b; font-size: 7px; letter-spacing: .7px; }
 .score-wrap { min-height: 380px; max-height: min(65vh, 760px); flex: 1; overflow: auto; border: 1px solid #e5dfd3; border-radius: 6px; background: #fbf8ef; box-shadow: inset 0 0 0 5px #fffdfa; scrollbar-color: #c8bdae #eee8dc; }
 .score-canvas { min-height: 380px; padding: 19px 24px; color: #282723; }
-.score-canvas svg { display: block; max-width: 100%; height: auto; }
+.score-canvas svg { display: block; height: auto; }
 .score-canvas [id^="cursorImg-"] { filter: hue-rotate(-90deg) saturate(.8); }
 .score-error { padding: 32px; color: #823b2d; font-size: 13px; line-height: 1.6; }
 .empty-score { min-height: 380px; display: grid; place-items: center; padding: 32px; border: 1px dashed #d8c5b4; border-radius: 6px; background: #faf6ef; color: var(--muted); text-align: center; }
