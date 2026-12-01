@@ -1,8 +1,20 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { messages } from './messages'
 
+it('defaults to English on a first visit regardless of browser language', async () => {
+  localStorage.removeItem('conductron.language')
+  const browserLanguage = vi.spyOn(navigator, 'language', 'get').mockReturnValue('zh-TW')
+  try {
+    const { language } = await import('./index')
+    expect(language.value).toBe('en')
+  } finally {
+    browserLanguage.mockRestore()
+  }
+})
+
 it('uses the saved language and updates translations, document metadata, and storage on switch', async () => {
+  vi.resetModules()
   localStorage.setItem('conductron.language', 'zh-Hant')
   const { language, t } = await import('./index')
 

@@ -14,8 +14,7 @@ function initialLanguage(): Language {
     // Storage may be unavailable in a restricted browser.
   }
 
-  const preferred = navigator.language
-  return /^zh(?:-Hant\b|-(?:TW|HK|MO)\b)/i.test(preferred) ? 'zh-Hant' : 'en'
+  return 'en'
 }
 
 export const language = ref<Language>(initialLanguage())
