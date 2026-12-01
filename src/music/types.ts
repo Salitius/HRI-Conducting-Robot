@@ -14,6 +14,7 @@ export interface NoteEvent {
   onset: number
   duration: number
   measureIndex: number
+  midi?: number
 }
 
 export interface MeasureTimeline {
@@ -42,5 +43,6 @@ export interface MusicalTimeline {
   durationSeconds: number
   initialTempo: TempoMark
   initialTimeSignature: TimeSignature
+  practiceCompatible?: boolean
   defaultedMeter: boolean
 }

@@ -13,6 +13,18 @@ function validPositive(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
+const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+
+function soundingMidi(note: Element, transpose: number): number | undefined {
+  const pitch = note.querySelector('pitch')
+  if (!pitch) return
+  const step = SEMITONES[childText(pitch, 'step') ?? '']
+  const octave = Number(childText(pitch, 'octave'))
+  const alter = Number(childText(pitch, 'alter') ?? '0')
+  const midi = (octave + 1) * 12 + step + alter + transpose
+  return Number.isFinite(midi) && midi >= 0 && midi <= 127 ? midi : undefined
+}
+
 export function parseMusicXML(xml: string): MusicalTimeline {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   if (doc.querySelector('parsererror')) throw new Error('This file is not valid MusicXML.')
@@ -28,6 +40,8 @@ export function parseMusicXML(xml: string): MusicalTimeline {
   const initialMeterSeen = Boolean(measures[0]?.querySelector('attributes time'))
   let tempo = { ...DEFAULT_TEMPO }
   let divisions = 1
+  let transpose = 0
+  let practiceCompatible = true
   let quarterPosition = 0
   const timelineMeasures: MeasureTimeline[] = []
   const notes: NoteEvent[] = []
@@ -35,6 +49,16 @@ export function parseMusicXML(xml: string): MusicalTimeline {
   measures.forEach((measure, index) => {
     const attributes = measure.querySelector('attributes')
     const time = attributes?.querySelector('time')
+    const transposition = attributes?.querySelector('transpose')
+    if (transposition) {
+      transpose = Number(childText(transposition, 'chromatic') ?? 0)
+        + 12 * Number(childText(transposition, 'octave-change') ?? 0)
+    }
+    if (measure.getAttribute('implicit') === 'yes'
+      || measure.querySelector('backup, forward, chord, tie, tied, repeat, ending, octave-shift, direction > offset, sound[dacapo], sound[dalsegno], sound[tocoda], sound[fine]')
+      || measure.querySelectorAll('direction:has(metronome, sound[tempo])').length > 1) {
+      practiceCompatible = false
+    }
     if (time) {
       meter = {
         numerator: validPositive(childText(time, 'beats'), meter.numerator),
@@ -70,9 +94,10 @@ export function parseMusicXML(xml: string): MusicalTimeline {
         continue
       }
       const duration = validPositive(childText(note, 'duration'), 0) / divisions
-      notes.push({ onset: quarterPosition + localPosition, duration, measureIndex: index })
+      notes.push({ onset: quarterPosition + localPosition, duration, measureIndex: index, midi: soundingMidi(note, transpose) })
       localPosition += duration
     }
+    if (localPosition > durationQuarter) practiceCompatible = false
     quarterPosition += durationQuarter
   })
 
@@ -82,6 +107,7 @@ export function parseMusicXML(xml: string): MusicalTimeline {
     title,
     measures: timelineMeasures,
     notes,
+    practiceCompatible,
     durationSeconds,
     initialTempo: timelineMeasures[0]?.tempo ?? DEFAULT_TEMPO,
     initialTimeSignature: timelineMeasures[0]?.timeSignature ?? DEFAULT_METER,

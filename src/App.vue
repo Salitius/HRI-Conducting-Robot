@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ConductorRobot from './components/ConductorRobot.vue'
+import PracticeFeedback from './components/PracticeFeedback.vue'
 import SheetMusicViewer from './components/SheetMusicViewer.vue'
 import { PlaybackEngine, type PlaybackState } from './conductor/playback-engine'
 import { parseMusicXML } from './music/musicxml-parser'
@@ -11,6 +12,7 @@ const title = ref('Loading demo…')
 const timeline = ref<MusicalTimeline>()
 const playbackState = ref<PlaybackState>('stopped')
 const message = ref('')
+const resetCount = ref(0)
 const position = ref<MusicalPosition>({ elapsedSeconds: 0, measureIndex: 0, measureNumber: '1', beatIndex: 0, beatProgress: 0, bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, quarterPosition: 0 })
 let engine: PlaybackEngine | undefined
 let frame = 0
@@ -50,7 +52,7 @@ async function togglePlayback(): Promise<void> {
   }
   playbackState.value = engine.state; tick()
 }
-function reset(): void { engine?.reset(); playbackState.value = engine?.state ?? 'stopped'; if (engine) position.value = engine.position(); tick() }
+function reset(): void { resetCount.value++; engine?.reset(); playbackState.value = engine?.state ?? 'stopped'; if (engine) position.value = engine.position(); tick() }
 function tick(): void {
   cancelAnimationFrame(frame)
   const update = () => {
@@ -192,6 +194,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
         >
           {{ message }}
         </p>
+        <PracticeFeedback
+          v-if="timeline"
+          :timeline="timeline"
+          :reset-count="resetCount"
+        />
         <div class="source-note">
           Gestures follow the score tempo
         </div>
