@@ -64,7 +64,7 @@ function tick(): void {
 }
 
 onMounted(async () => {
-  try { const response = await fetch('/examples/waltz.musicxml'); if (!response.ok) throw new Error(); loadScore(await response.text(), 'Little Robot Waltz') }
+  try { const response = await fetch(`${import.meta.env.BASE_URL}examples/waltz.musicxml`); if (!response.ok) throw new Error(); loadScore(await response.text(), 'Little Robot Waltz') }
   catch { title.value = 'Choose a MusicXML score'; message.value = 'The bundled demo could not be loaded.' }
 })
 onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
