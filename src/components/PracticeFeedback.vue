@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { PlaybackState } from '../conductor/playback-engine'
 import type { MusicalTimeline } from '../music/types'
 import { detectPitch } from '../practice/pitch'
-import { noteLabel, practiceNotes, PracticeSession } from '../practice/practice-session'
+import { noteLabel, practiceNotes, PracticeSession, type MeasureReview } from '../practice/practice-session'
 
 const props = defineProps<{
   timeline: MusicalTimeline
@@ -16,6 +16,10 @@ const props = defineProps<{
   countingIn: boolean
   playbackState: PlaybackState
 }>()
+const emit = defineEmits<{ retryMeasure: [measure: number] }>()
+const review = shallowRef<MeasureReview[]>([])
+let session: PracticeSession | undefined
+
 const notes = computed(() => practiceNotes(props.timeline).filter(
   note => note.measure > props.firstMeasure && note.measure <= props.lastMeasure + 1,
 ))
@@ -43,9 +47,13 @@ const pitch = computed(() => {
 const tempo = computed(() => {
   const ratio = result.value?.tempoRatio
   if (ratio == null) return 'Waiting for three notes'
+  return tempoLabel(ratio)
+})
+function tempoLabel(ratio: number | null): string {
+  if (ratio === null) return 'No timing sample'
   const percent = Math.round(100 * (ratio - 1))
   return Math.abs(percent) <= 8 ? 'On tempo' : `${Math.abs(percent)}% ${percent > 0 ? 'fast' : 'slow'}`
-})
+}
 const tip = computed(() => {
   const offset = cents.value
   const ratio = result.value?.tempoRatio
@@ -56,6 +64,11 @@ const tip = computed(() => {
   if (state.value === 'complete') return 'Play the phrase again and aim for the same even spacing.'
   return 'Play one note at a time. Give repeated notes a clear new attack.'
 })
+
+function saveReview(): void {
+  const rows = session?.summarize()
+  if (rows?.length) review.value = rows
+}
 
 function stop(next: 'idle' | 'complete' = 'idle'): void {
   request++
@@ -69,11 +82,14 @@ function stop(next: 'idle' | 'complete' = 'idle'): void {
 
 async function toggle(): Promise<void> {
   if (state.value === 'listening' || state.value === 'requesting') {
+    saveReview()
     stop()
     return
   }
   error.value = ''
   result.value = undefined
+  review.value = []
+  session = undefined
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
     state.value = 'idle'
     error.value = 'Microphone access requires a supported browser on localhost or HTTPS.'
@@ -107,13 +123,15 @@ async function toggle(): Promise<void> {
     audio.createMediaStreamSource(input).connect(analyser)
     const samples = new Float32Array(analyser.fftSize)
     const difference = new Float32Array(samples.length / 2)
-    let session = new PracticeSession(notes.value, props.speed)
+    session = new PracticeSession(notes.value, props.speed)
     let iteration = props.iteration
     let lastSample = -Infinity
     state.value = 'listening'
 
     const update = () => {
+      if (!session) return
       if (iteration !== props.iteration) {
+        saveReview()
         iteration = props.iteration
         session = new PracticeSession(notes.value, props.speed)
         result.value = undefined
@@ -126,9 +144,12 @@ async function toggle(): Promise<void> {
         const { midi, level } = detectPitch(samples, audio.sampleRate, difference)
         session.sample(now, midi, level)
         result.value = { index: session.index, accepted: session.accepted, detected: session.detected, tempoRatio: session.tempoRatio }
-        if (session.complete && !props.loop) {
-          stop('complete')
-          return
+        if (session.complete) {
+          saveReview()
+          if (!props.loop) {
+            stop('complete')
+            return
+          }
         }
       }
       frame = requestAnimationFrame(update)
@@ -145,7 +166,9 @@ async function toggle(): Promise<void> {
 
 watch(() => [props.timeline, props.resetCount, props.speed], () => {
   stop()
+  session = undefined
   result.value = undefined
+  review.value = []
   error.value = ''
 })
 onBeforeUnmount(() => stop())
@@ -189,5 +212,16 @@ onBeforeUnmount(() => stop())
         <p>{{ tip }}</p>
       </template>
     </template>
+    <section v-if="review.length" aria-label="Practice review">
+      <h4>Practice review</h4>
+      <ul class="practice-review">
+        <li v-for="row in review" :key="row.measure">
+          <button class="practice-button" type="button" @click="emit('retryMeasure', row.measure)">
+            Retry measure {{ row.measure }}
+          </button>
+          <span>{{ row.firstTry }}/{{ row.attempted }} on first try · {{ row.matched }} matched · {{ tempoLabel(row.tempoRatio) }}</span>
+        </li>
+      </ul>
+    </section>
   </section>
 </template>

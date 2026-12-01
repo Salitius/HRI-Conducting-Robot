@@ -27,6 +27,20 @@ export function practiceNotes(timeline: MusicalTimeline): PracticeNote[] {
   return notes
 }
 
+export interface MeasureReview {
+  measure: number
+  matched: number
+  attempted: number
+  firstTry: number
+  tempoRatio: number | null
+}
+
+interface NoteReview {
+  matched: boolean
+  missedFirst: boolean
+  ratio?: number
+}
+
 const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
 
 export function noteLabel(midi: number): string {
@@ -48,11 +62,30 @@ export class PracticeSession {
   private envelope = 0
   private lastAttack = -Infinity
   private intervals: number[] = []
+  private reviews = new Map<number, NoteReview>()
 
   constructor(private notes: PracticeNote[], private speed = 1) {}
 
   get target() { return this.notes[this.index] }
   get complete() { return this.index === this.notes.length - 1 && this.accepted }
+
+  summarize(): MeasureReview[] {
+    const measures = new Map<number, { matched: number; attempted: number; firstTry: number; ratios: number[] }>()
+    for (const [index, review] of this.reviews) {
+      const measure = this.notes[index].measure
+      const row = measures.get(measure) ?? { matched: 0, attempted: 0, firstTry: 0, ratios: [] }
+      row.attempted++
+      if (review.matched) row.matched++
+      if (review.matched && !review.missedFirst) row.firstTry++
+      if (review.ratio !== undefined) row.ratios.push(review.ratio)
+      measures.set(measure, row)
+    }
+    return Array.from(measures, ([measure, { ratios, ...row }]) => ({
+      measure,
+      ...row,
+      tempoRatio: ratios.length ? median(ratios) : null,
+    }))
+  }
 
   sample(time: number, midi: number | null, level: number): void {
     const accent = this.envelope > 0 && level > Math.max(0.008, this.envelope * 2.5)
@@ -84,20 +117,30 @@ export class PracticeSession {
       }
     }
 
-    if (this.accepted || Math.abs(midi - this.target.midi) >= 0.5 || this.lastAttack === -Infinity) return
+    if (this.accepted || this.lastAttack === -Infinity) return
+    const review = this.reviews.get(this.index) ?? { matched: false, missedFirst: false }
+    this.reviews.set(this.index, review)
+    if (Math.abs(midi - this.target.midi) >= 0.5) {
+      review.missedFirst = true
+      return
+    }
+    review.matched = true
     if (this.previousOnset !== undefined && this.index > 0) {
       const expected = this.target.seconds - this.notes[this.index - 1].seconds
       const actual = this.pendingAt - this.previousOnset
       if (actual > 0) {
-        this.intervals = [...this.intervals.slice(-2), expected / (actual * this.speed)]
-        if (this.intervals.length >= 2) {
-          const sorted = [...this.intervals].sort((a, b) => a - b)
-          const middle = Math.floor(sorted.length / 2)
-          this.tempoRatio = (sorted[middle] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2
-        }
+        review.ratio = expected / (actual * this.speed)
+        this.intervals = [...this.intervals.slice(-2), review.ratio]
+        if (this.intervals.length >= 2) this.tempoRatio = median(this.intervals)
       }
     }
     this.previousOnset = this.pendingAt
     this.accepted = true
   }
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return (sorted[middle] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2
 }

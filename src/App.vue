@@ -70,6 +70,12 @@ function configureRange(): void {
   tick()
 }
 
+function retryMeasure(measure: number): void {
+  firstMeasure.value = measure - 1
+  lastMeasure.value = measure - 1
+  configureRange()
+}
+
 function configureTempo(): void {
   engine?.setRate(speed.value / 100)
   engine?.setMetronome(metronome.value)
@@ -263,6 +269,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
           :counting-in="countingIn"
           :playback-state="playbackState"
           :speed="speed / 100"
+          @retry-measure="retryMeasure"
         />
         <div class="source-note">
           Gestures follow the selected practice tempo
