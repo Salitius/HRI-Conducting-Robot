@@ -12,11 +12,15 @@ const props = defineProps<{
   lastMeasure: number
   loop: boolean
   speed: number
+  follow: boolean
   iteration: number
   countingIn: boolean
   playbackState: PlaybackState
 }>()
-const emit = defineEmits<{ retryMeasure: [measure: number] }>()
+const emit = defineEmits<{
+  retryMeasure: [measure: number]
+  tempoEstimate: [ratio: number | null]
+}>()
 const review = shallowRef<MeasureReview[]>([])
 let session: PracticeSession | undefined
 
@@ -78,6 +82,7 @@ function stop(next: 'idle' | 'complete' = 'idle'): void {
   if (context) void context.close().catch(() => {})
   context = undefined
   state.value = next
+  if (next === 'idle') emit('tempoEstimate', null)
 }
 
 async function toggle(): Promise<void> {
@@ -136,13 +141,17 @@ async function toggle(): Promise<void> {
         session = new PracticeSession(notes.value, props.speed)
         result.value = undefined
       }
-      const waiting = props.countingIn || (props.loop && props.playbackState !== 'playing')
+      const waiting = props.countingIn || ((props.loop || props.follow) && props.playbackState !== 'playing')
       const now = audio.currentTime
       if (!waiting && !session.complete && now - lastSample >= 0.024) {
         lastSample = now
         analyser.getFloatTimeDomainData(samples)
         const { midi, level } = detectPitch(samples, audio.sampleRate, difference)
+        const acceptedIndex = session.accepted ? session.index : -1
         session.sample(now, midi, level)
+        if (props.follow && session.accepted && session.index !== acceptedIndex && session.tempoRatio !== null) {
+          emit('tempoEstimate', session.tempoRatio)
+        }
         result.value = { index: session.index, accepted: session.accepted, detected: session.detected, tempoRatio: session.tempoRatio }
         if (session.complete) {
           saveReview()
@@ -164,7 +173,7 @@ async function toggle(): Promise<void> {
   }
 }
 
-watch(() => [props.timeline, props.resetCount, props.speed], () => {
+watch(() => [props.timeline, props.resetCount, props.speed, props.follow], () => {
   stop()
   session = undefined
   result.value = undefined
@@ -186,7 +195,7 @@ onBeforeUnmount(() => stop())
       Use a single melody in the selected part, between B♭1 and A♭6, for microphone feedback.
     </p>
     <template v-else>
-      <p>Start at the first note in the selected range. {{ loop ? 'Start the conductor to begin looping with the microphone.' : 'Start the conductor for a visual tempo guide.' }}</p>
+      <p>Start at the first note in the selected range. {{ loop || follow ? 'Start the conductor to begin synchronized microphone practice.' : 'Start the conductor for a visual tempo guide.' }}</p>
       <button
         class="practice-button"
         type="button"

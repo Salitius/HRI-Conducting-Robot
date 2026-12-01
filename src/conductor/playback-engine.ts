@@ -5,6 +5,7 @@ export type PlaybackState = 'stopped' | 'playing' | 'paused' | 'finished'
 
 export class PlaybackEngine {
   private context: AudioContext | undefined
+  private playRequest = 0
   private anchor = 0
   private anchorPosition = 0
   private rate = 1
@@ -39,6 +40,7 @@ export class PlaybackEngine {
   }
 
   setRate(rate: number): void {
+    if (this.rate === rate) return
     if (this.state === 'playing') {
       this.anchorPosition = this.elapsed()
       this.anchor = this.context!.currentTime
@@ -54,10 +56,12 @@ export class PlaybackEngine {
 
   async play(): Promise<void> {
     if (this.state === 'playing') return
-    this.context ??= this.createAudioContext()
-    if (this.context.state === 'suspended') await this.context.resume()
+    const request = ++this.playRequest
+    const context = this.context ??= this.createAudioContext()
+    if (context.state === 'suspended') await context.resume()
+    if (request !== this.playRequest) return
     if (this.state === 'finished' || this.state === 'stopped') this.pausedAt = this.start - this.countIn
-    this.anchor = this.context.currentTime
+    this.anchor = context.currentTime
     this.anchorPosition = this.pausedAt
     this.state = 'playing'
     this.restartMetronome()
@@ -69,6 +73,7 @@ export class PlaybackEngine {
     this.stopMetronome()
   }
   reset(): void {
+    this.playRequest++
     this.stopMetronome()
     this.pausedAt = this.start
     this.iteration = 0
@@ -99,7 +104,12 @@ export class PlaybackEngine {
     }
     return this.scaledPosition(time)
   }
-  dispose(): void { this.pause(); void this.context?.close(); this.context = undefined }
+  dispose(): void {
+    this.playRequest++
+    this.pause()
+    void this.context?.close().catch(() => {})
+    this.context = undefined
+  }
   private scaledPosition(time: number): MusicalPosition {
     const position = positionAt(this.timeline, time)
     return { ...position, bpm: position.bpm * this.rate }

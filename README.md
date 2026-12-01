@@ -1,6 +1,6 @@
 # Conductron
 
-Conductron is a client-side virtual robot conductor. It reads intended tempo and meter from a MusicXML score, keeps a steady score-led beat, and displays the notation alongside a 3D conductor.
+Conductron is a client-side virtual robot conductor. It reads intended tempo and meter from a MusicXML score, conducts at the score tempo or adapts to the performer, and displays the notation alongside a 3D conductor.
 
 ## Implemented
 
@@ -8,7 +8,7 @@ Conductron is a client-side virtual robot conductor. It reads intended tempo and
 - Choose a part in a multi-part score and parse its measures, meter, metronome tempo, and note onsets/durations into a shared timeline.
 - Render the uploaded score with OpenSheetMusicDisplay.
 - Animate a programmatic Three.js robot with 2/4, 3/4, and 4/4 patterns.
-- Play, pause, resume, and reset against an AudioContext clock; the robot and notation cursor use the score timeline.
+- Practice a selected measure range with looping, an optional one-bar count-in, adjustable speed, and an accented metronome. The robot and notation cursor use the same score timeline.
 - Listen to a melody through the microphone and compare its pitch and recent playing speed with the score. Feedback and audio processing stay in the browser.
 - Static Vite production build; no backend or external service is required.
 
@@ -25,7 +25,9 @@ Open the local URL printed by Vite. Use **Open score** to load a `.xml`, `.music
 
 ## Microphone practice
 
-Select **Start microphone** in **Live practice**, grant permission, and play the selected part from the selected start measure, one note at a time. The panel shows the current target and compares the detected pitch against it. After three matched notes it compares recent note spacing with the score and offers a practice tip. The conductor remains available as a separate visual tempo guide. The microphone turns off when you stop, reset, change scores, or match the final note.
+Select **Start microphone** in **Live practice**, grant permission, and play the selected part from the selected start measure, one note at a time. The panel shows the current target and compares the detected pitch against it. After three matched notes it compares recent note spacing with the score and offers a practice tip. The practice review shows first-try pitch matches and recent timing by measure, and lets you select a measure to retry. In loop mode, the microphone starts a new comparison at each pass. Otherwise it turns off after the final matched note. Use headphones with the audible metronome to keep clicks out of the microphone.
+
+To try adaptive conducting, choose **Follow performance** under **Practice tempo**, start the microphone and conductor, and play the selected part. After three matched notes the conductor starts adjusting gradually from the selected speed. It returns to that speed when a new loop begins or if estimates stop arriving. **Score tempo** keeps the selected speed fixed.
 
 ## Commands
 

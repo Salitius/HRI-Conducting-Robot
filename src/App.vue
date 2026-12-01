@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ConductorRobot from './components/ConductorRobot.vue'
 import PracticeFeedback from './components/PracticeFeedback.vue'
 import SheetMusicViewer from './components/SheetMusicViewer.vue'
+import { nextFollowRatio } from './conductor/follow-tempo'
 import { PlaybackEngine, type PlaybackState } from './conductor/playback-engine'
 import { listScoreParts, selectScorePart, type ScorePart } from './music/score-parts'
 import { readScoreFile } from './music/score-file'
@@ -25,6 +26,10 @@ const loop = ref(false)
 const countIn = ref(false)
 const speed = ref(100)
 const metronome = ref(false)
+const follow = ref(false)
+const following = ref(false)
+let followRatio = 1
+let lastEstimate = 0
 const countingIn = ref(false)
 const iteration = ref(0)
 const position = ref<MusicalPosition>({ elapsedSeconds: 0, measureIndex: 0, measureNumber: '1', beatIndex: 0, beatProgress: 0, bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, quarterPosition: 0 })
@@ -34,6 +39,7 @@ let scoreRequest = 0
 
 const playing = computed(() => playbackState.value === 'playing')
 const meterLabel = computed(() => `${position.value.timeSignature.numerator}/${position.value.timeSignature.denominator}`)
+const displayedBpm = computed(() => Math.round(position.value.bpm))
 const elapsedLabel = computed(() => formatTime(position.value.elapsedSeconds))
 const durationLabel = computed(() => formatTime(timeline.value?.durationSeconds ?? 0))
 function formatTime(seconds: number): string { return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` }
@@ -53,7 +59,7 @@ function loadScore(source: string, fallbackName: string, partId?: string): void 
     firstMeasure.value = 0
     lastMeasure.value = parsed.measures.length - 1
     configureRange()
-    configureTempo()
+    engine.setMetronome(metronome.value)
     const defaults = [parsed.initialTempo.isDefault ? 'tempo · 100 BPM' : '', parsed.defaultedMeter ? 'meter · 4/4' : ''].filter(Boolean)
     message.value = defaults.length ? `Using default ${defaults.join(' and ')}` : ''
   } catch (cause) {
@@ -83,16 +89,25 @@ async function upload(event: Event): Promise<void> {
 
 async function togglePlayback(): Promise<void> {
   if (!engine) return
-  if (playing.value) engine.pause()
+  const current = engine
+  if (playing.value) current.pause()
   else {
-    try { await engine.play(); message.value = '' } catch { message.value = 'Audio playback is unavailable. Try a current desktop browser.' }
+    try {
+      await current.play()
+      if (current !== engine) return
+      message.value = ''
+    } catch {
+      if (current !== engine) return
+      message.value = 'Audio playback is unavailable. Try a current desktop browser.'
+    }
   }
-  playbackState.value = engine.state; tick()
+  tick()
 }
 function configureRange(): void {
   if (lastMeasure.value < firstMeasure.value) lastMeasure.value = firstMeasure.value
   engine?.setRange(firstMeasure.value, lastMeasure.value, loop.value, countIn.value)
   resetCount.value++
+  clearFollowTempo()
   tick()
 }
 
@@ -102,19 +117,50 @@ function retryMeasure(measure: number): void {
   configureRange()
 }
 
+function applyRate(): void {
+  engine?.setRate(speed.value / 100 * followRatio)
+}
+
+function clearFollowTempo(): void {
+  followRatio = 1
+  following.value = false
+  applyRate()
+}
+
+function followPerformance(measured: number | null): void {
+  if (measured === null) {
+    clearFollowTempo()
+    return
+  }
+  if (!follow.value || !playing.value || countingIn.value) return
+  followRatio = nextFollowRatio(followRatio, measured)
+  lastEstimate = performance.now()
+  following.value = true
+  applyRate()
+}
+
 function configureTempo(): void {
-  engine?.setRate(speed.value / 100)
-  engine?.setMetronome(metronome.value)
+  clearFollowTempo()
   tick()
 }
 
-function reset(): void { resetCount.value++; engine?.reset(); playbackState.value = engine?.state ?? 'stopped'; if (engine) position.value = engine.position(); tick() }
+function reset(): void {
+  resetCount.value++
+  engine?.reset()
+  clearFollowTempo()
+  tick()
+}
+
 function tick(): void {
   cancelAnimationFrame(frame)
   const update = () => {
     if (!engine) return
     position.value = engine.position(); playbackState.value = engine.state
     countingIn.value = engine.countingIn
+    if (iteration.value !== engine.iteration
+      || (following.value && (engine.state !== 'playing' || performance.now() - lastEstimate > 6000))) {
+      clearFollowTempo()
+    }
     iteration.value = engine.iteration
     if (engine.state === 'playing') frame = requestAnimationFrame(update)
   }
@@ -184,7 +230,7 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
             <h2>{{ title }}</h2>
           </div>
           <div class="score-meta" aria-label="Score tempo and meter">
-            <span class="meta-chip"><span class="meta-symbol">♩</span>{{ Math.round(position.bpm) }} BPM</span>
+            <span class="meta-chip"><span class="meta-symbol">♩</span>{{ displayedBpm }} BPM</span>
             <span class="meta-chip">{{ meterLabel }} <span class="meta-label">METER</span></span>
           </div>
         </div>
@@ -265,7 +311,16 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
               </option>
             </select>
           </label>
-          <label><input v-model="metronome" type="checkbox" @change="configureTempo"> Audible metronome</label>
+          <label><input v-model="metronome" type="checkbox" @change="engine?.setMetronome(metronome)"> Audible metronome</label>
+          <label>Conductor timing
+            <select v-model="follow" @change="configureTempo">
+              <option :value="false">Score tempo</option>
+              <option :value="true">Follow performance</option>
+            </select>
+          </label>
+          <p v-if="follow" class="count-in">
+            {{ following ? `Following at ${displayedBpm} BPM` : 'Start the microphone and conductor, then play at least three notes.' }}
+          </p>
           <p v-if="metronome" class="count-in">Use headphones when practicing with the microphone.</p>
         </fieldset>
         <div class="transport">
@@ -310,15 +365,17 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
           :counting-in="countingIn"
           :playback-state="playbackState"
           :speed="speed / 100"
+          :follow="follow"
+          @tempo-estimate="followPerformance"
           @retry-measure="retryMeasure"
         />
         <div class="source-note">
-          Gestures follow the selected practice tempo
+          {{ follow ? 'Gestures adapt to your recent playing tempo' : 'Gestures follow the selected practice tempo' }}
         </div>
       </aside>
     </section>
     <footer class="page-footer">
-      <span class="footer-brand">CONDUCTRON <span class="footer-separator">/</span> PRACTICE MODE</span><span>Score-led timing <i /> A little more in time, every day.</span>
+      <span class="footer-brand">CONDUCTRON <span class="footer-separator">/</span> PRACTICE MODE</span><span>{{ follow ? 'Performance-led timing' : 'Score-led timing' }}</span>
     </footer>
   </main>
 </template>
