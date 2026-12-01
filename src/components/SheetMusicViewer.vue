@@ -62,7 +62,8 @@ async function render(): Promise<void> {
   const display = new OpenSheetMusicDisplay(host.value, { autoResize: true, drawTitle: true, drawPartNames: false, followCursor: false, backend: 'svg' })
   osmd = display
   try {
-    await display.load(source)
+    const document = new DOMParser().parseFromString(source, 'application/xml')
+    await display.load(document)
     if (display !== osmd) return
     display.render()
     display.cursor.show()
