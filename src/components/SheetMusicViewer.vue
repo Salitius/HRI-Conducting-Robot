@@ -67,6 +67,7 @@ async function render(): Promise<void> {
     osmd.cursor.show()
     resetScoreCursor()
     scoreKey = props.xml
+    syncScoreCursor(props.position.quarterPosition)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Could not render this score.'
   }
@@ -74,13 +75,8 @@ async function render(): Promise<void> {
 
 onMounted(() => { void render() })
 watch(() => props.xml, async () => { await render() })
-watch(() => [props.position.quarterPosition, props.playing], ([quarterPosition, playing]) => {
+watch(() => [props.position.quarterPosition, props.playing], ([quarterPosition]) => {
   if (!osmd || scoreKey !== props.xml) return
-  if (!playing && Number(quarterPosition) === 0) {
-    resetScoreCursor()
-    return
-  }
-  if (!playing) return
   syncScoreCursor(Number(quarterPosition))
 }, { flush: 'post' })
 

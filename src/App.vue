@@ -13,6 +13,12 @@ const timeline = ref<MusicalTimeline>()
 const playbackState = ref<PlaybackState>('stopped')
 const message = ref('')
 const resetCount = ref(0)
+const firstMeasure = ref(0)
+const lastMeasure = ref(0)
+const loop = ref(false)
+const countIn = ref(false)
+const countingIn = ref(false)
+const iteration = ref(0)
 const position = ref<MusicalPosition>({ elapsedSeconds: 0, measureIndex: 0, measureNumber: '1', beatIndex: 0, beatProgress: 0, bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, quarterPosition: 0 })
 let engine: PlaybackEngine | undefined
 let frame = 0
@@ -28,7 +34,9 @@ function loadScore(source: string, fallbackName: string): void {
     const parsed = parseMusicXML(source)
     xml.value = source; timeline.value = parsed; title.value = parsed.title || fallbackName
     engine?.dispose(); engine = new PlaybackEngine(parsed)
-    position.value = engine.position(); playbackState.value = engine.state
+    firstMeasure.value = 0
+    lastMeasure.value = parsed.measures.length - 1
+    configureRange()
     const defaults = [parsed.initialTempo.isDefault ? 'tempo · 100 BPM' : '', parsed.defaultedMeter ? 'meter · 4/4' : ''].filter(Boolean)
     message.value = defaults.length ? `Using default ${defaults.join(' and ')}` : ''
   } catch (cause) {
@@ -52,12 +60,21 @@ async function togglePlayback(): Promise<void> {
   }
   playbackState.value = engine.state; tick()
 }
+function configureRange(): void {
+  if (lastMeasure.value < firstMeasure.value) lastMeasure.value = firstMeasure.value
+  engine?.setRange(firstMeasure.value, lastMeasure.value, loop.value, countIn.value)
+  resetCount.value++
+  tick()
+}
+
 function reset(): void { resetCount.value++; engine?.reset(); playbackState.value = engine?.state ?? 'stopped'; if (engine) position.value = engine.position(); tick() }
 function tick(): void {
   cancelAnimationFrame(frame)
   const update = () => {
     if (!engine) return
     position.value = engine.position(); playbackState.value = engine.state
+    countingIn.value = engine.countingIn
+    iteration.value = engine.iteration
     if (engine.state === 'playing') frame = requestAnimationFrame(update)
   }
   update()
@@ -163,10 +180,30 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
           :position="position"
           :playing="playing"
         />
+        <fieldset v-if="timeline" class="practice-options">
+          <legend>Practice range</legend>
+          <label>From measure
+            <select v-model.number="firstMeasure" @change="configureRange">
+              <option v-for="measure in timeline.measures" :key="measure.index" :value="measure.index">
+                {{ measure.index + 1 }}
+              </option>
+            </select>
+          </label>
+          <label>Through measure
+            <select v-model.number="lastMeasure" @change="configureRange">
+              <option v-for="measure in timeline.measures.slice(firstMeasure)" :key="measure.index" :value="measure.index">
+                {{ measure.index + 1 }}
+              </option>
+            </select>
+          </label>
+          <label><input v-model="countIn" type="checkbox" @change="configureRange"> One-bar count-in</label>
+          <label><input v-model="loop" type="checkbox" @change="configureRange"> Loop range</label>
+          <p v-if="countingIn" class="count-in">Count-in · {{ position.beatIndex + 1 }}/{{ position.timeSignature.numerator }}</p>
+        </fieldset>
         <div class="transport">
           <button
             class="transport-reset"
-            aria-label="Reset to beginning"
+            aria-label="Reset to start measure"
             title="Reset"
             @click="reset"
           >
@@ -198,6 +235,12 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
           v-if="timeline"
           :timeline="timeline"
           :reset-count="resetCount"
+          :first-measure="firstMeasure"
+          :last-measure="lastMeasure"
+          :loop="loop"
+          :iteration="iteration"
+          :counting-in="countingIn"
+          :playback-state="playbackState"
         />
         <div class="source-note">
           Gestures follow the score tempo

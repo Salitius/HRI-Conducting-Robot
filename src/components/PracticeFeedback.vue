@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import type { PlaybackState } from '../conductor/playback-engine'
 import type { MusicalTimeline } from '../music/types'
 import { detectPitch } from '../practice/pitch'
 import { noteLabel, practiceNotes, PracticeSession } from '../practice/practice-session'
 
-const props = defineProps<{ timeline: MusicalTimeline; resetCount: number }>()
-const notes = computed(() => practiceNotes(props.timeline))
+const props = defineProps<{
+  timeline: MusicalTimeline
+  resetCount: number
+  firstMeasure: number
+  lastMeasure: number
+  loop: boolean
+  iteration: number
+  countingIn: boolean
+  playbackState: PlaybackState
+}>()
+const notes = computed(() => practiceNotes(props.timeline).filter(
+  note => note.measure > props.firstMeasure && note.measure <= props.lastMeasure + 1,
+))
 const state = ref<'idle' | 'requesting' | 'listening' | 'complete'>('idle')
 const error = ref('')
 const result = shallowRef<{ index: number; accepted: boolean; detected: number | null; tempoRatio: number | null }>()
@@ -94,19 +106,26 @@ async function toggle(): Promise<void> {
     audio.createMediaStreamSource(input).connect(analyser)
     const samples = new Float32Array(analyser.fftSize)
     const difference = new Float32Array(samples.length / 2)
-    const session = new PracticeSession(notes.value)
+    let session = new PracticeSession(notes.value)
+    let iteration = props.iteration
     let lastSample = -Infinity
     state.value = 'listening'
 
     const update = () => {
+      if (iteration !== props.iteration) {
+        iteration = props.iteration
+        session = new PracticeSession(notes.value)
+        result.value = undefined
+      }
+      const waiting = props.countingIn || (props.loop && props.playbackState !== 'playing')
       const now = audio.currentTime
-      if (now - lastSample >= 0.024) {
+      if (!waiting && !session.complete && now - lastSample >= 0.024) {
         lastSample = now
         analyser.getFloatTimeDomainData(samples)
         const { midi, level } = detectPitch(samples, audio.sampleRate, difference)
         session.sample(now, midi, level)
         result.value = { index: session.index, accepted: session.accepted, detected: session.detected, tempoRatio: session.tempoRatio }
-        if (session.complete) {
+        if (session.complete && !props.loop) {
           stop('complete')
           return
         }
@@ -143,7 +162,7 @@ onBeforeUnmount(() => stop())
       Use a single melody in the first part, between B♭1 and A♭6, for microphone feedback.
     </p>
     <template v-else>
-      <p>Start at the first note and play the first part. You can start the conductor separately for a visual tempo guide.</p>
+      <p>Start at the first note in the selected range. {{ loop ? 'Start the conductor to begin looping with the microphone.' : 'Start the conductor for a visual tempo guide.' }}</p>
       <button
         class="practice-button"
         type="button"
@@ -155,7 +174,7 @@ onBeforeUnmount(() => stop())
         class="practice-status"
         role="status"
       >
-        {{ error || (state === 'requesting' ? 'Waiting for microphone access…' : state === 'listening' ? 'Microphone on' : state === 'complete' ? 'Phrase complete · Microphone off' : 'Microphone off') }}
+        {{ error || (state === 'requesting' ? 'Waiting for microphone access…' : state === 'listening' ? (loop && result?.accepted && result.index === notes.length - 1 ? 'Phrase complete · Waiting for the next pass' : 'Microphone on') : state === 'complete' ? 'Phrase complete · Microphone off' : 'Microphone off') }}
       </p>
       <template v-if="state === 'listening' || result">
         <dl class="practice-readings">
