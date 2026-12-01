@@ -5,7 +5,7 @@ Conductron is a client-side virtual robot conductor. It reads intended tempo and
 ## Implemented
 
 - Load `.musicxml`, `.xml`, and `.mxl` files in the browser, or try the bundled Little Robot Waltz.
-- Parse a single part's measures, meter, metronome tempo, and note onsets/durations into a shared timeline.
+- Choose a part in a multi-part score and parse its measures, meter, metronome tempo, and note onsets/durations into a shared timeline.
 - Render the uploaded score with OpenSheetMusicDisplay.
 - Animate a programmatic Three.js robot with 2/4, 3/4, and 4/4 patterns.
 - Play, pause, resume, and reset against an AudioContext clock; the robot and notation cursor use the score timeline.
@@ -25,7 +25,7 @@ Open the local URL printed by Vite. Use **Open score** to load a `.xml`, `.music
 
 ## Microphone practice
 
-Select **Start microphone** in **Live practice**, grant permission, and play the first part from the beginning, one note at a time. The panel shows the current target and compares the detected pitch against it. After three matched notes it compares recent note spacing with the score and offers a practice tip. The conductor remains available as a separate visual tempo guide. The microphone turns off when you stop, reset, change scores, or match the final note.
+Select **Start microphone** in **Live practice**, grant permission, and play the selected part from the selected start measure, one note at a time. The panel shows the current target and compares the detected pitch against it. After three matched notes it compares recent note spacing with the score and offers a practice tip. The conductor remains available as a separate visual tempo guide. The microphone turns off when you stop, reset, change scores, or match the final note.
 
 ## Commands
 
@@ -42,10 +42,10 @@ Vue 3, TypeScript, Vite, Three.js, OpenSheetMusicDisplay, Vitest, and the browse
 
 ## Limitations
 
-- The parser currently targets single-part partwise scores and supports basic divisions, notes/rests, meter changes, and metronome tempo changes. Repeats, endings, polymeter, pickup measure interpretation, and expressive markings are not interpreted.
+- The parser currently targets individual parts in partwise scores and supports basic divisions, notes/rests, meter changes, and metronome tempo changes. Repeats, endings, polymeter, pickup measure interpretation, and expressive markings are not interpreted.
 - Score cursor movement follows the shared measure/beat timeline, but complex voices/chords may not map one-to-one to cursor entries.
 - Meters other than 2/4, 3/4, and 4/4 use the 4-beat gesture as a fallback.
-- Live practice requires localhost or HTTPS and a quiet input with a single melody. The supported sounding range is B♭1–A♭6. Use a straight-through first part without chords, ties, or repeat instructions. Rearticulate repeated pitches clearly. The tempo reading reflects the timing between matched notes and can include time spent correcting a note.
+- Live practice requires localhost or HTTPS and a quiet input with a single melody. The supported sounding range is B♭1–A♭6. Use a straight-through selected part without chords, ties, or repeat instructions. Rearticulate repeated pitches clearly. The tempo reading reflects the timing between matched notes and can include time spent correcting a note.
 - WebGL and Web Audio API support are required for the full experience. A clear fallback is shown if WebGL setup fails.
 - The current production JavaScript is about 474 KB gzipped because the score renderer and 3D engine are included; code splitting is a useful follow-up.
 

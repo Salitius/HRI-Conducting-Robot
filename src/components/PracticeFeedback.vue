@@ -183,7 +183,7 @@ onBeforeUnmount(() => stop())
       Live practice
     </h3>
     <p v-if="!notes.length">
-      Use a single melody in the first part, between B♭1 and A♭6, for microphone feedback.
+      Use a single melody in the selected part, between B♭1 and A♭6, for microphone feedback.
     </p>
     <template v-else>
       <p>Start at the first note in the selected range. {{ loop ? 'Start the conductor to begin looping with the microphone.' : 'Start the conductor for a visual tempo guide.' }}</p>

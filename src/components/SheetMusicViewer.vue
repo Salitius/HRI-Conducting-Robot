@@ -58,17 +58,19 @@ async function render(): Promise<void> {
   if (!host.value || !props.xml) return
   error.value = ''
   osmd?.clear()
-  osmd = undefined
-  host.value.replaceChildren()
+  const source = props.xml
+  const display = new OpenSheetMusicDisplay(host.value, { autoResize: true, drawTitle: true, drawPartNames: false, followCursor: false, backend: 'svg' })
+  osmd = display
   try {
-    osmd = new OpenSheetMusicDisplay(host.value, { autoResize: true, drawTitle: true, drawPartNames: false, followCursor: false, backend: 'svg' })
-    await osmd.load(props.xml)
-    osmd.render()
-    osmd.cursor.show()
+    await display.load(source)
+    if (display !== osmd) return
+    display.render()
+    display.cursor.show()
     resetScoreCursor()
-    scoreKey = props.xml
+    scoreKey = source
     syncScoreCursor(props.position.quarterPosition)
   } catch (cause) {
+    if (display !== osmd) return
     error.value = cause instanceof Error ? cause.message : 'Could not render this score.'
   }
 }
@@ -92,7 +94,7 @@ onBeforeUnmount(() => { osmd?.clear(); osmd = undefined })
       {{ error }}
     </div>
     <div
-      v-else
+      v-show="!error"
       ref="host"
       class="score-canvas"
       aria-label="Rendered sheet music"

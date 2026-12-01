@@ -4,11 +4,16 @@ import ConductorRobot from './components/ConductorRobot.vue'
 import PracticeFeedback from './components/PracticeFeedback.vue'
 import SheetMusicViewer from './components/SheetMusicViewer.vue'
 import { PlaybackEngine, type PlaybackState } from './conductor/playback-engine'
+import { listScoreParts, selectScorePart, type ScorePart } from './music/score-parts'
 import { readScoreFile } from './music/score-file'
 import { parseMusicXML } from './music/musicxml-parser'
 import type { MusicalPosition, MusicalTimeline } from './music/types'
 
 const xml = ref('')
+const parts = ref<ScorePart[]>([])
+const selectedPart = ref('')
+let fullScore = ''
+let scoreName = ''
 const title = ref('Loading demo…')
 const timeline = ref<MusicalTimeline>()
 const playbackState = ref<PlaybackState>('stopped')
@@ -33,10 +38,17 @@ const elapsedLabel = computed(() => formatTime(position.value.elapsedSeconds))
 const durationLabel = computed(() => formatTime(timeline.value?.durationSeconds ?? 0))
 function formatTime(seconds: number): string { return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` }
 
-function loadScore(source: string, fallbackName: string): void {
+function loadScore(source: string, fallbackName: string, partId?: string): void {
   try {
-    const parsed = parseMusicXML(source)
-    xml.value = source; timeline.value = parsed; title.value = parsed.title || fallbackName
+    const available = listScoreParts(source)
+    const part = partId ?? available[0]?.id
+    const practiceScore = part && available.length > 1 ? selectScorePart(source, part) : source
+    const parsed = parseMusicXML(practiceScore)
+    fullScore = source
+    scoreName = fallbackName
+    parts.value = available
+    selectedPart.value = part ?? ''
+    xml.value = practiceScore; timeline.value = parsed; title.value = parsed.title || fallbackName
     engine?.dispose(); engine = new PlaybackEngine(parsed)
     firstMeasure.value = 0
     lastMeasure.value = parsed.measures.length - 1
@@ -47,6 +59,12 @@ function loadScore(source: string, fallbackName: string): void {
   } catch (cause) {
     message.value = cause instanceof Error ? cause.message : 'Could not load this MusicXML file.'
   }
+}
+
+function changePart(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  loadScore(fullScore, scoreName, select.value)
+  select.value = selectedPart.value
 }
 
 async function upload(event: Event): Promise<void> {
@@ -170,6 +188,12 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
             <span class="meta-chip">{{ meterLabel }} <span class="meta-label">METER</span></span>
           </div>
         </div>
+        <label v-if="parts.length > 1" class="score-part">
+          Practice part
+          <select :value="selectedPart" @change="changePart">
+            <option v-for="part in parts" :key="part.id" :value="part.id">{{ part.name }}</option>
+          </select>
+        </label>
         <SheetMusicViewer
           v-if="timeline"
           :xml="xml"
