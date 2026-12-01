@@ -49,7 +49,7 @@ export class PracticeSession {
   private lastAttack = -Infinity
   private intervals: number[] = []
 
-  constructor(private notes: PracticeNote[]) {}
+  constructor(private notes: PracticeNote[], private speed = 1) {}
 
   get target() { return this.notes[this.index] }
   get complete() { return this.index === this.notes.length - 1 && this.accepted }
@@ -89,7 +89,7 @@ export class PracticeSession {
       const expected = this.target.seconds - this.notes[this.index - 1].seconds
       const actual = this.pendingAt - this.previousOnset
       if (actual > 0) {
-        this.intervals = [...this.intervals.slice(-2), expected / actual]
+        this.intervals = [...this.intervals.slice(-2), expected / (actual * this.speed)]
         if (this.intervals.length >= 2) {
           const sorted = [...this.intervals].sort((a, b) => a - b)
           const middle = Math.floor(sorted.length / 2)

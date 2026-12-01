@@ -25,5 +25,25 @@ describe('PlaybackEngine state', () => {
     expect(engine.state).toBe('stopped')
     expect(engine.position().elapsedSeconds).toBe(0)
   })
+  it('scales the count-in and changes speed without jumping in the score', async () => {
+    let now = 0
+    const fake = { get currentTime() { return now }, state: 'running' } as AudioContext
+    const engine = new PlaybackEngine(timeline, () => fake)
+    engine.setRange(0, 0, true, true)
+    engine.setRate(0.5)
+    await engine.play()
+    now = 3
+    expect(engine.position().beatIndex).toBe(3)
+    expect(engine.countingIn).toBe(true)
+    now = 5
+    expect(engine.position().quarterPosition).toBe(1)
+    engine.setRate(1)
+    expect(engine.position().quarterPosition).toBe(1)
+    now = 6.5
+    expect(engine.position().beatIndex).toBe(0)
+    expect(engine.iteration).toBe(1)
+    expect(engine.countingIn).toBe(true)
+  })
+
   it('uses parsed tempo for the score duration', () => { expect(timeline.durationSeconds).toBe(2) })
 })

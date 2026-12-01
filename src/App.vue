@@ -17,6 +17,8 @@ const firstMeasure = ref(0)
 const lastMeasure = ref(0)
 const loop = ref(false)
 const countIn = ref(false)
+const speed = ref(100)
+const metronome = ref(false)
 const countingIn = ref(false)
 const iteration = ref(0)
 const position = ref<MusicalPosition>({ elapsedSeconds: 0, measureIndex: 0, measureNumber: '1', beatIndex: 0, beatProgress: 0, bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, quarterPosition: 0 })
@@ -37,6 +39,7 @@ function loadScore(source: string, fallbackName: string): void {
     firstMeasure.value = 0
     lastMeasure.value = parsed.measures.length - 1
     configureRange()
+    configureTempo()
     const defaults = [parsed.initialTempo.isDefault ? 'tempo · 100 BPM' : '', parsed.defaultedMeter ? 'meter · 4/4' : ''].filter(Boolean)
     message.value = defaults.length ? `Using default ${defaults.join(' and ')}` : ''
   } catch (cause) {
@@ -64,6 +67,12 @@ function configureRange(): void {
   if (lastMeasure.value < firstMeasure.value) lastMeasure.value = firstMeasure.value
   engine?.setRange(firstMeasure.value, lastMeasure.value, loop.value, countIn.value)
   resetCount.value++
+  tick()
+}
+
+function configureTempo(): void {
+  engine?.setRate(speed.value / 100)
+  engine?.setMetronome(metronome.value)
   tick()
 }
 
@@ -200,6 +209,18 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
           <label><input v-model="loop" type="checkbox" @change="configureRange"> Loop range</label>
           <p v-if="countingIn" class="count-in">Count-in · {{ position.beatIndex + 1 }}/{{ position.timeSignature.numerator }}</p>
         </fieldset>
+        <fieldset v-if="timeline" class="practice-options">
+          <legend>Practice tempo</legend>
+          <label>Speed
+            <select v-model.number="speed" @change="configureTempo">
+              <option v-for="percent in [40, 60, 80, 100, 120]" :key="percent" :value="percent">
+                {{ percent }}%
+              </option>
+            </select>
+          </label>
+          <label><input v-model="metronome" type="checkbox" @change="configureTempo"> Audible metronome</label>
+          <p v-if="metronome" class="count-in">Use headphones when practicing with the microphone.</p>
+        </fieldset>
         <div class="transport">
           <button
             class="transport-reset"
@@ -241,9 +262,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
           :iteration="iteration"
           :counting-in="countingIn"
           :playback-state="playbackState"
+          :speed="speed / 100"
         />
         <div class="source-note">
-          Gestures follow the score tempo
+          Gestures follow the selected practice tempo
         </div>
       </aside>
     </section>

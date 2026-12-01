@@ -6,6 +6,12 @@ export type PlaybackState = 'stopped' | 'playing' | 'paused' | 'finished'
 export class PlaybackEngine {
   private context: AudioContext | undefined
   private anchor = 0
+  private anchorPosition = 0
+  private rate = 1
+  private metronome = false
+  private clickTimer: ReturnType<typeof setInterval> | undefined
+  private clicks = new Set<OscillatorNode>()
+  private nextClick = -Infinity
   private pausedAt = 0
   private start = 0
   private end: number
@@ -32,20 +38,38 @@ export class PlaybackEngine {
     this.reset()
   }
 
+  setRate(rate: number): void {
+    if (this.state === 'playing') {
+      this.anchorPosition = this.elapsed()
+      this.anchor = this.context!.currentTime
+    }
+    this.rate = rate
+    this.restartMetronome()
+  }
+
+  setMetronome(enabled: boolean): void {
+    this.metronome = enabled
+    this.restartMetronome()
+  }
+
   async play(): Promise<void> {
     if (this.state === 'playing') return
     this.context ??= this.createAudioContext()
     if (this.context.state === 'suspended') await this.context.resume()
     if (this.state === 'finished' || this.state === 'stopped') this.pausedAt = this.start - this.countIn
-    this.anchor = this.context.currentTime - this.pausedAt
+    this.anchor = this.context.currentTime
+    this.anchorPosition = this.pausedAt
     this.state = 'playing'
+    this.restartMetronome()
   }
   pause(): void {
     if (this.state !== 'playing') return
     this.pausedAt = this.elapsed()
     this.state = 'paused'
+    this.stopMetronome()
   }
   reset(): void {
+    this.stopMetronome()
     this.pausedAt = this.start
     this.iteration = 0
     this.countingIn = false
@@ -57,7 +81,7 @@ export class PlaybackEngine {
       const cycle = this.end - this.start + this.countIn
       const cycles = 1 + Math.floor((time - this.end) / cycle)
       this.iteration += cycles
-      this.anchor += cycles * cycle
+      this.anchorPosition -= cycles * cycle
       time = this.elapsed()
     }
     this.countingIn = this.state !== 'stopped' && time < this.start
@@ -65,15 +89,76 @@ export class PlaybackEngine {
       const position = positionAt(this.timeline, this.start)
       const beatDuration = this.countIn / position.timeSignature.numerator
       const beat = Math.max(0, (time - this.start + this.countIn) / beatDuration)
-      return { ...position, beatIndex: Math.floor(beat), beatProgress: beat % 1 }
+      return { ...position, bpm: position.bpm * this.rate, beatIndex: Math.floor(beat), beatProgress: beat % 1 }
     }
     if (this.state === 'playing' && time >= this.end) {
       this.pausedAt = this.end
       this.state = 'finished'
-      return positionAt(this.timeline, this.end < this.timeline.durationSeconds ? this.end - 1e-8 : this.end)
+      this.stopMetronome()
+      return this.scaledPosition(this.end < this.timeline.durationSeconds ? this.end - 1e-8 : this.end)
     }
-    return positionAt(this.timeline, time)
+    return this.scaledPosition(time)
   }
   dispose(): void { this.pause(); void this.context?.close(); this.context = undefined }
-  private elapsed(): number { return (this.context?.currentTime ?? 0) - this.anchor }
+  private scaledPosition(time: number): MusicalPosition {
+    const position = positionAt(this.timeline, time)
+    return { ...position, bpm: position.bpm * this.rate }
+  }
+
+  private elapsed(): number {
+    return this.anchorPosition + ((this.context?.currentTime ?? 0) - this.anchor) * this.rate
+  }
+
+  private restartMetronome(): void {
+    this.stopMetronome()
+    if (!this.metronome || !this.context || this.state !== 'playing') return
+    this.nextClick = this.context.currentTime - 0.002
+    this.scheduleClicks()
+    this.clickTimer = setInterval(() => this.scheduleClicks(), 25)
+  }
+
+  private stopMetronome(): void {
+    clearInterval(this.clickTimer)
+    this.clickTimer = undefined
+    for (const click of this.clicks) click.stop()
+    this.clicks.clear()
+  }
+
+  private scheduleClicks(): void {
+    const context = this.context!
+    const now = context.currentTime
+    const position = this.position()
+    if (this.state !== 'playing') return
+    const { tempo, timeSignature } = this.timeline.measures[position.measureIndex]
+    const beatSeconds = 60 / (tempo.quarterBpm * this.rate) * 4 / timeSignature.denominator
+    const nextBeat = now + (1 - position.beatProgress) * beatSeconds
+    const beatStart = nextBeat - beatSeconds
+    const rangeEnd = now + (this.end - this.elapsed()) / this.rate
+    if (beatStart >= this.nextClick && now - beatStart < 0.045) {
+      this.clickAt(now, position.beatIndex === 0)
+      this.nextClick = now + 0.002
+    }
+    if (nextBeat < now + 0.065 && nextBeat < rangeEnd - 0.005 && nextBeat > this.nextClick) {
+      this.clickAt(nextBeat, position.beatIndex + 1 === position.timeSignature.numerator)
+      this.nextClick = nextBeat + 0.002
+    }
+  }
+
+  private clickAt(time: number, accent: boolean): void {
+    const context = this.context!
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    oscillator.frequency.value = accent ? 1560 : 1040
+    gain.gain.setValueAtTime(accent ? 0.15 : 0.08, time)
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.04)
+    oscillator.connect(gain).connect(context.destination)
+    this.clicks.add(oscillator)
+    oscillator.onended = () => {
+      this.clicks.delete(oscillator)
+      oscillator.disconnect()
+      gain.disconnect()
+    }
+    oscillator.start(time)
+    oscillator.stop(time + 0.04)
+  }
 }

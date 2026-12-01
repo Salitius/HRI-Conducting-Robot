@@ -11,6 +11,7 @@ const props = defineProps<{
   firstMeasure: number
   lastMeasure: number
   loop: boolean
+  speed: number
   iteration: number
   countingIn: boolean
   playbackState: PlaybackState
@@ -106,7 +107,7 @@ async function toggle(): Promise<void> {
     audio.createMediaStreamSource(input).connect(analyser)
     const samples = new Float32Array(analyser.fftSize)
     const difference = new Float32Array(samples.length / 2)
-    let session = new PracticeSession(notes.value)
+    let session = new PracticeSession(notes.value, props.speed)
     let iteration = props.iteration
     let lastSample = -Infinity
     state.value = 'listening'
@@ -114,7 +115,7 @@ async function toggle(): Promise<void> {
     const update = () => {
       if (iteration !== props.iteration) {
         iteration = props.iteration
-        session = new PracticeSession(notes.value)
+        session = new PracticeSession(notes.value, props.speed)
         result.value = undefined
       }
       const waiting = props.countingIn || (props.loop && props.playbackState !== 'playing')
@@ -142,7 +143,7 @@ async function toggle(): Promise<void> {
   }
 }
 
-watch(() => [props.timeline, props.resetCount], () => {
+watch(() => [props.timeline, props.resetCount, props.speed], () => {
   stop()
   result.value = undefined
   error.value = ''
