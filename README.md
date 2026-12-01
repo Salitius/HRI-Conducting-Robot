@@ -4,7 +4,7 @@ Conductron is a client-side virtual robot conductor. It reads intended tempo and
 
 ## Implemented
 
-- Load `.musicxml` and `.xml` files in the browser, or try the bundled Little Robot Waltz.
+- Load `.musicxml`, `.xml`, and `.mxl` files in the browser, or try the bundled Little Robot Waltz.
 - Parse a single part's measures, meter, metronome tempo, and note onsets/durations into a shared timeline.
 - Render the uploaded score with OpenSheetMusicDisplay.
 - Animate a programmatic Three.js robot with 2/4, 3/4, and 4/4 patterns.
@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use **Open score** to load a `.xml` or `.musicxml` file. Playback starts only after a user gesture because browsers gate AudioContext access. The bundled demo loads automatically when served through Vite.
+Open the local URL printed by Vite. Use **Open score** to load a `.xml`, `.musicxml`, or `.mxl` file. Playback starts only after a user gesture because browsers gate AudioContext access. The bundled demo loads automatically when served through Vite.
 
 ## Microphone practice
 
@@ -42,7 +42,6 @@ Vue 3, TypeScript, Vite, Three.js, OpenSheetMusicDisplay, Vitest, and the browse
 
 ## Limitations
 
-- Compressed `.mxl` archives are not supported yet.
 - The parser currently targets single-part partwise scores and supports basic divisions, notes/rests, meter changes, and metronome tempo changes. Repeats, endings, polymeter, pickup measure interpretation, and expressive markings are not interpreted.
 - Score cursor movement follows the shared measure/beat timeline, but complex voices/chords may not map one-to-one to cursor entries.
 - Meters other than 2/4, 3/4, and 4/4 use the 4-beat gesture as a fallback.

@@ -4,6 +4,7 @@ import ConductorRobot from './components/ConductorRobot.vue'
 import PracticeFeedback from './components/PracticeFeedback.vue'
 import SheetMusicViewer from './components/SheetMusicViewer.vue'
 import { PlaybackEngine, type PlaybackState } from './conductor/playback-engine'
+import { readScoreFile } from './music/score-file'
 import { parseMusicXML } from './music/musicxml-parser'
 import type { MusicalPosition, MusicalTimeline } from './music/types'
 
@@ -24,6 +25,7 @@ const iteration = ref(0)
 const position = ref<MusicalPosition>({ elapsedSeconds: 0, measureIndex: 0, measureNumber: '1', beatIndex: 0, beatProgress: 0, bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, quarterPosition: 0 })
 let engine: PlaybackEngine | undefined
 let frame = 0
+let scoreRequest = 0
 
 const playing = computed(() => playbackState.value === 'playing')
 const meterLabel = computed(() => `${position.value.timeSignature.numerator}/${position.value.timeSignature.denominator}`)
@@ -51,8 +53,14 @@ async function upload(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  try { loadScore(await file.text(), file.name) } catch { message.value = 'Could not read this file.' }
   input.value = ''
+  const request = ++scoreRequest
+  try {
+    const source = await readScoreFile(file)
+    if (request === scoreRequest) loadScore(source, file.name)
+  } catch (cause) {
+    if (request === scoreRequest) message.value = cause instanceof Error ? cause.message : 'Could not read this file.'
+  }
 }
 
 async function togglePlayback(): Promise<void> {
@@ -96,10 +104,19 @@ function tick(): void {
 }
 
 onMounted(async () => {
-  try { const response = await fetch(`${import.meta.env.BASE_URL}examples/waltz.musicxml`); if (!response.ok) throw new Error(); loadScore(await response.text(), 'Little Robot Waltz') }
-  catch { title.value = 'Choose a MusicXML score'; message.value = 'The bundled demo could not be loaded.' }
+  const request = ++scoreRequest
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}examples/waltz.musicxml`)
+    if (!response.ok) throw new Error()
+    const source = await response.text()
+    if (request === scoreRequest) loadScore(source, 'Little Robot Waltz')
+  } catch {
+    if (request !== scoreRequest) return
+    title.value = 'Choose a MusicXML score'
+    message.value = 'The bundled demo could not be loaded.'
+  }
 })
-onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
+onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dispose() })
 </script>
 
 <template>
@@ -122,7 +139,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
           <span>Open score</span>
           <input
         type="file"
-        accept=".xml,.musicxml,application/xml,text/xml"
+        accept=".xml,.musicxml,.mxl,application/xml,text/xml,application/vnd.recordare.musicxml"
         @change="upload"
           >
         </label>
@@ -170,7 +187,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); engine?.dispose() })
             <strong>Your score will appear here</strong>
             <span>Open a MusicXML file to start a rehearsal.</span>
             <label class="empty-upload">Choose a score
-              <input type="file" accept=".xml,.musicxml,application/xml,text/xml" @change="upload">
+              <input type="file" accept=".xml,.musicxml,.mxl,application/xml,text/xml,application/vnd.recordare.musicxml" @change="upload">
             </label>
           </div>
         </div>
