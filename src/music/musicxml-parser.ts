@@ -1,3 +1,4 @@
+import { ScoreError } from './score-error'
 import type { MusicalPosition, MeasureTimeline, MusicalTimeline, NoteEvent, TempoMark, TimeSignature } from './types'
 
 const DEFAULT_METER: TimeSignature = { numerator: 4, denominator: 4 }
@@ -27,14 +28,14 @@ function soundingMidi(note: Element, transpose: number): number | undefined {
 
 export function parseMusicXML(xml: string): MusicalTimeline {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
-  if (doc.querySelector('parsererror')) throw new Error('This file is not valid MusicXML.')
+  if (doc.querySelector('parsererror')) throw new ScoreError('invalidXml')
   const root = doc.documentElement
   if (!['score-partwise', 'score-timewise'].includes(root.localName)) {
-    throw new Error('Expected a MusicXML score-partwise or score-timewise document.')
+    throw new ScoreError('invalidScoreRoot')
   }
 
   const measures = [...root.querySelectorAll('part:first-of-type > measure')]
-  if (!measures.length) throw new Error('No measures were found in this score.')
+  if (!measures.length) throw new ScoreError('noMeasures')
 
   let meter = { ...DEFAULT_METER }
   const initialMeterSeen = Boolean(measures[0]?.querySelector('attributes time'))
@@ -101,7 +102,7 @@ export function parseMusicXML(xml: string): MusicalTimeline {
     quarterPosition += durationQuarter
   })
 
-  const title = childText(root, 'work-title') ?? childText(root, 'movement-title') ?? 'Untitled score'
+  const title = childText(root, 'work-title') ?? childText(root, 'movement-title') ?? ''
   const durationSeconds = timelineMeasures.reduce((sum, item) => sum + item.durationQuarter * 60 / item.tempo.quarterBpm, 0)
   return {
     title,

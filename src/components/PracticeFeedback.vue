@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { t, type MessageKey } from '../i18n'
 import type { PlaybackState } from '../conductor/playback-engine'
 import type { MusicalTimeline } from '../music/types'
 import { detectPitch } from '../practice/pitch'
@@ -28,7 +29,7 @@ const notes = computed(() => practiceNotes(props.timeline).filter(
   note => note.measure > props.firstMeasure && note.measure <= props.lastMeasure + 1,
 ))
 const state = ref<'idle' | 'requesting' | 'listening' | 'complete'>('idle')
-const error = ref('')
+const error = ref<MessageKey>()
 const result = shallowRef<{ index: number; accepted: boolean; detected: number | null; tempoRatio: number | null }>()
 let context: AudioContext | undefined
 let stream: MediaStream | undefined
@@ -43,30 +44,30 @@ const cents = computed(() => {
 })
 const pitch = computed(() => {
   const offset = cents.value
-  if (offset === null || result.value?.detected == null) return 'Waiting for a clear note'
-  if (Math.abs(offset) >= 50) return `Heard ${noteLabel(result.value.detected)} · Check the note`
-  if (Math.abs(offset) <= 20) return 'In tune'
-  return `${Math.abs(offset)}¢ ${offset > 0 ? 'sharp' : 'flat'}`
+  if (offset === null || result.value?.detected == null) return t('pitchWaiting')
+  if (Math.abs(offset) >= 50) return t('wrongPitch', { note: noteLabel(result.value.detected) })
+  if (Math.abs(offset) <= 20) return t('inTune')
+  return t(offset > 0 ? 'sharp' : 'flat', { cents: Math.abs(offset) })
 })
 const tempo = computed(() => {
   const ratio = result.value?.tempoRatio
-  if (ratio == null) return 'Waiting for three notes'
+  if (ratio == null) return t('waitingNotes')
   return tempoLabel(ratio)
 })
 function tempoLabel(ratio: number | null): string {
-  if (ratio === null) return 'No timing sample'
+  if (ratio === null) return t('noTiming')
   const percent = Math.round(100 * (ratio - 1))
-  return Math.abs(percent) <= 8 ? 'On tempo' : `${Math.abs(percent)}% ${percent > 0 ? 'fast' : 'slow'}`
+  return Math.abs(percent) <= 8 ? t('onTempo') : t(percent > 0 ? 'fast' : 'slow', { percent: Math.abs(percent) })
 }
 const tip = computed(() => {
   const offset = cents.value
   const ratio = result.value?.tempoRatio
-  if (offset !== null && Math.abs(offset) >= 50) return 'Try the target note again to continue.'
-  if (offset !== null && Math.abs(offset) > 20) return `Hold a steady note and aim slightly ${offset > 0 ? 'lower' : 'higher'}.`
-  if (ratio != null && ratio > 1.08) return 'Leave a little more space between note attacks.'
-  if (ratio != null && ratio < 0.92) return 'Practice a short phrase and use the conductor to keep the notes moving.'
-  if (state.value === 'complete') return 'Play the phrase again and aim for the same even spacing.'
-  return 'Play one note at a time. Give repeated notes a clear new attack.'
+  if (offset !== null && Math.abs(offset) >= 50) return t('retryNote')
+  if (offset !== null && Math.abs(offset) > 20) return t(offset > 0 ? 'lowerTip' : 'higherTip')
+  if (ratio != null && ratio > 1.08) return t('spaceTip')
+  if (ratio != null && ratio < 0.92) return t('shortPhraseTip')
+  if (state.value === 'complete') return t('repeatPhraseTip')
+  return t('singleNoteTip')
 })
 
 function saveReview(): void {
@@ -91,13 +92,13 @@ async function toggle(): Promise<void> {
     stop()
     return
   }
-  error.value = ''
+  error.value = undefined
   result.value = undefined
   review.value = []
   session = undefined
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
     state.value = 'idle'
-    error.value = 'Microphone access requires a supported browser on localhost or HTTPS.'
+    error.value = 'micUnavailable'
     return
   }
 
@@ -120,7 +121,7 @@ async function toggle(): Promise<void> {
       track.addEventListener('ended', () => {
         if (current !== request) return
         stop()
-        error.value = 'The microphone disconnected. Reconnect it and start again.'
+        error.value = 'micDisconnected'
       })
     }
     const analyser = audio.createAnalyser()
@@ -168,8 +169,8 @@ async function toggle(): Promise<void> {
     if (current !== request) return
     stop()
     error.value = cause instanceof DOMException && cause.name === 'NotAllowedError'
-      ? 'Allow microphone access in your browser and try again.'
-      : 'Could not start the microphone. Check that a microphone is connected and available.'
+      ? 'micDenied'
+      : 'micFailed'
   }
 }
 
@@ -178,7 +179,7 @@ watch(() => [props.timeline, props.resetCount, props.speed, props.follow], () =>
   session = undefined
   result.value = undefined
   review.value = []
-  error.value = ''
+  error.value = undefined
 })
 onBeforeUnmount(() => stop())
 </script>
@@ -189,46 +190,46 @@ onBeforeUnmount(() => stop())
     aria-labelledby="practice-title"
   >
     <h3 id="practice-title">
-      Live practice
+      {{ t('livePractice') }}
     </h3>
     <p v-if="!notes.length">
-      Use a single melody in the selected part, between B♭1 and A♭6, for microphone feedback.
+      {{ t('micRange') }}
     </p>
     <template v-else>
-      <p>Start at the first note in the selected range. {{ loop || follow ? 'Start the conductor to begin synchronized microphone practice.' : 'Start the conductor for a visual tempo guide.' }}</p>
+      <p>{{ t('startFirstNote') }} {{ loop || follow ? t('syncHelp') : t('visualHelp') }}</p>
       <button
         class="practice-button"
         type="button"
         @click="toggle"
       >
-        {{ state === 'requesting' ? 'Cancel' : state === 'listening' ? 'Stop microphone' : 'Start microphone' }}
+        {{ state === 'requesting' ? t('cancel') : state === 'listening' ? t('stopMic') : t('startMic') }}
       </button>
       <p
         class="practice-status"
         role="status"
       >
-        {{ error || (state === 'requesting' ? 'Waiting for microphone access…' : state === 'listening' ? (loop && result?.accepted && result.index === notes.length - 1 ? 'Phrase complete · Waiting for the next pass' : 'Microphone on') : state === 'complete' ? 'Phrase complete · Microphone off' : 'Microphone off') }}
+        {{ error ? t(error) : (state === 'requesting' ? t('micWaiting') : state === 'listening' ? (loop && result?.accepted && result.index === notes.length - 1 ? t('loopComplete') : t('micOn')) : state === 'complete' ? t('phraseComplete') : t('micOff')) }}
       </p>
       <template v-if="state === 'listening' || result">
         <dl class="practice-readings">
-          <div><dt>Target</dt><dd>{{ noteLabel(target.midi) }} · Measure {{ target.measure }}</dd></div>
+          <div><dt>{{ t('target') }}</dt><dd>{{ t('noteMeasure', { note: noteLabel(target.midi), measure: target.measure }) }}</dd></div>
           <div v-if="upcoming">
-            <dt>Next</dt><dd>{{ noteLabel(upcoming.midi) }} · Measure {{ upcoming.measure }}</dd>
+            <dt>{{ t('nextNote') }}</dt><dd>{{ t('noteMeasure', { note: noteLabel(upcoming.midi), measure: upcoming.measure }) }}</dd>
           </div>
-          <div><dt>Pitch</dt><dd>{{ pitch }}</dd></div>
-          <div><dt>Tempo</dt><dd>{{ tempo }}</dd></div>
+          <div><dt>{{ t('pitch') }}</dt><dd>{{ pitch }}</dd></div>
+          <div><dt>{{ t('tempo') }}</dt><dd>{{ tempo }}</dd></div>
         </dl>
         <p>{{ tip }}</p>
       </template>
     </template>
-    <section v-if="review.length" aria-label="Practice review">
-      <h4>Practice review</h4>
+    <section v-if="review.length" :aria-label="t('review')">
+      <h4>{{ t('review') }}</h4>
       <ul class="practice-review">
         <li v-for="row in review" :key="row.measure">
           <button class="practice-button" type="button" @click="emit('retryMeasure', row.measure)">
-            Retry measure {{ row.measure }}
+            {{ t('retryMeasure', { measure: row.measure }) }}
           </button>
-          <span>{{ row.firstTry }}/{{ row.attempted }} on first try · {{ row.matched }} matched · {{ tempoLabel(row.tempoRatio) }}</span>
+          <span>{{ t('reviewRow', { first: row.firstTry, attempted: row.attempted, matched: row.matched, tempo: tempoLabel(row.tempoRatio) }) }}</span>
         </li>
       </ul>
     </section>

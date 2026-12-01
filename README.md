@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use **Open score** to load a `.xml`, `.musicxml`, or `.mxl` file. Playback starts only after a user gesture because browsers gate AudioContext access. The bundled demo loads automatically when served through Vite.
+Open the local URL printed by Vite. Use the header language selector to switch between English and Traditional Chinese. The browser remembers your choice. Use **Open score** to load a `.xml`, `.musicxml`, or `.mxl` file. Playback starts only after a user gesture because browsers gate AudioContext access. The bundled demo loads automatically when served through Vite.
 
 ## Microphone practice
 

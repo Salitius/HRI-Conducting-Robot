@@ -1,3 +1,4 @@
+import { ScoreError } from './score-error'
 export interface ScorePart {
   id: string
   name: string
@@ -13,9 +14,9 @@ export function listScoreParts(xml: string): ScorePart[] {
     part.getAttribute('id'),
     part.querySelector('part-name')?.textContent?.trim(),
   ]))
-  return partElements(root).flatMap((part, index) => {
+  return partElements(root).flatMap(part => {
     const id = part.getAttribute('id')
-    return id ? [{ id, name: names.get(id) || `Part ${index + 1}` }] : []
+    return id ? [{ id, name: names.get(id) || '' }] : []
   })
 }
 
@@ -24,7 +25,7 @@ export function selectScorePart(xml: string, id: string): string {
   const root = doc.documentElement
   const parts = partElements(root)
   const selected = parts.find(part => part.getAttribute('id') === id)
-  if (!selected) throw new Error('The selected part was not found in the score.')
+  if (!selected) throw new ScoreError('missingPart')
   if (parts.length === 1) return xml
 
   const first = parts[0]

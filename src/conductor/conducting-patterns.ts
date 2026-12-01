@@ -26,7 +26,7 @@ export function accentFor(beats: number, beatIndex: number): BeatAccent {
   return beatIndex === 0 ? 'strong' : beats === 4 && beatIndex === 2 ? 'secondary' : 'weak'
 }
 
-export function directionFor(beats: number, beatIndex: number): string {
+export function directionFor(beats: number, beatIndex: number) {
   if (beatIndex === 0) return 'Down'
   if (beatIndex === beats - 1) return 'Up'
   return beats === 4 && beatIndex === 1 ? 'In' : 'Out'

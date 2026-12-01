@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay'
 import type { MusicalPosition } from '../music/types'
 
 const props = defineProps<{ xml: string; position: MusicalPosition; playing: boolean }>()
 const host = ref<HTMLDivElement>()
-const error = ref('')
+const error = ref(false)
 let osmd: OpenSheetMusicDisplay | undefined
 let scoreKey = ''
 let lastTargetTimestamp = 0
@@ -56,7 +57,7 @@ function syncScoreCursor(quarterPosition: number): void {
 
 async function render(): Promise<void> {
   if (!host.value || !props.xml) return
-  error.value = ''
+  error.value = false
   osmd?.clear()
   const source = props.xml
   const display = new OpenSheetMusicDisplay(host.value, { autoResize: true, drawTitle: true, drawPartNames: false, followCursor: false, backend: 'svg' })
@@ -70,9 +71,9 @@ async function render(): Promise<void> {
     resetScoreCursor()
     scoreKey = source
     syncScoreCursor(props.position.quarterPosition)
-  } catch (cause) {
+  } catch {
     if (display !== osmd) return
-    error.value = cause instanceof Error ? cause.message : 'Could not render this score.'
+    error.value = true
   }
 }
 
@@ -92,13 +93,13 @@ onBeforeUnmount(() => { osmd?.clear(); osmd = undefined })
       v-if="error"
       class="score-error"
     >
-      {{ error }}
+      {{ t('renderFailed') }}
     </div>
     <div
       v-show="!error"
       ref="host"
       class="score-canvas"
-      aria-label="Rendered sheet music"
+      :aria-label="t('scorePreview')"
     />
   </div>
 </template>

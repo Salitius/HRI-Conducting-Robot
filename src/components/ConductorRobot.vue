@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import * as THREE from 'three'
 import { accentFor, conductingMeter, conductingPosition, directionFor, patternFor, poseAt } from '../conductor/conducting-patterns'
 import { createConductor, gesturePoint } from '../conductor/conductor-model'
@@ -21,9 +22,23 @@ const meter = computed(() => conductingMeter(props.position.timeSignature))
 const beat = computed(() => conductingPosition(props.position))
 const accent = computed(() => accentFor(meter.value.beats, beat.value.beatIndex))
 const direction = computed(() => meter.value.supported ? directionFor(meter.value.beats, beat.value.beatIndex) : 'Pulse')
-const accentLabel = computed(() => accent.value === 'strong' ? 'Strong' : accent.value === 'secondary' ? 'Medium' : 'Light')
-const cueLabel = computed(() => beat.value.beatIndex === 0 ? 'Downbeat' : `${direction.value} beat`)
-const patternLabel = computed(() => meter.value.supported ? `${meter.value.beats}-beat pattern${meter.value.compound ? ' · compound' : ''}` : 'Count pulses · ungrouped meter')
+const accentLabel = computed(() => t(accent.value === 'strong' ? 'strong' : accent.value === 'secondary' ? 'medium' : 'light'))
+const directions = {
+  Down: 'down',
+  Up: 'up',
+  In: 'inward',
+  Out: 'outward',
+  Pulse: 'pulse',
+} as const
+
+function directionLabel(value: keyof typeof directions): string {
+  return t(directions[value])
+}
+
+const cueLabel = computed(() => beat.value.beatIndex === 0 ? t('downbeat') : t('beatCue', { direction: directionLabel(direction.value) }))
+const patternLabel = computed(() => meter.value.supported
+  ? t(meter.value.compound ? 'compoundPattern' : 'beatPattern', { beats: meter.value.beats })
+  : t('ungroupedPattern'))
 const pulse = computed(() => props.playing ? Math.max(0, 1 - beat.value.progress / 0.23) : 0)
 
 function project(point: THREE.Vector3): { x: number; y: number } {
@@ -152,19 +167,19 @@ onBeforeUnmount(() => {
 <template>
   <div class="conductor-visual">
     <div class="stage-toolbar">
-      <span>MUSICIAN’S VIEW</span>
+      <span>{{ t('musicianView') }}</span>
       <button
         class="path-toggle"
         :aria-pressed="showPath"
         @click="showPath = !showPath"
       >
-        <span aria-hidden="true">⌁</span> Baton path
+        <span aria-hidden="true">⌁</span> {{ t('batonPath') }}
       </button>
     </div>
     <div
       class="robot-stage"
       role="img"
-      :aria-label="`Humanlike conductor, facing you. ${position.timeSignature.numerator}/${position.timeSignature.denominator}, ${patternLabel}. Beat ${beat.beatIndex + 1}: ${accentLabel}, ${direction.toLowerCase()}.`"
+      :aria-label="t('conductorDescription', { meter: position.timeSignature.numerator + '/' + position.timeSignature.denominator, pattern: patternLabel, beat: beat.beatIndex + 1, accent: accentLabel, direction: directionLabel(direction) })"
     >
       <div
         ref="host"
@@ -213,14 +228,14 @@ onBeforeUnmount(() => {
         class="robot-fallback"
         role="status"
       >
-        3D view unavailable. Follow the beat cues below.
+        {{ t('viewUnavailable') }}
       </div>
-      <span class="stage-view-note">Right hand · baton &nbsp; / &nbsp; Left hand · support</span>
+      <span class="stage-view-note">{{ t('hands') }}</span>
     </div>
     <div class="conducting-info">
       <div class="pattern-meta">
         <span><b>{{ position.timeSignature.numerator }}/{{ position.timeSignature.denominator }}</b> {{ patternLabel }}</span>
-        <span>BAR {{ position.measureNumber.padStart(2, '0') }}</span>
+        <span>{{ t('bar', { number: position.measureNumber.padStart(2, '0') }) }}</span>
       </div>
       <div
         class="beat-cue"
@@ -232,7 +247,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="cue-copy">
           <strong>{{ cueLabel }}</strong>
-          <span>{{ accentLabel }} · {{ direction.toLowerCase() }}<template v-if="meter.compound"> · 3 subdivisions</template></span>
+          <span>{{ accentLabel }} · {{ directionLabel(direction).toLowerCase() }}<template v-if="meter.compound"> · {{ t('subdivisions') }}</template></span>
         </div>
         <span
           class="cue-arrow"
@@ -241,7 +256,7 @@ onBeforeUnmount(() => {
       </div>
       <div
         class="beat-sequence"
-        :aria-label="`${meter.beats} conducting beats per bar; beat ${beat.beatIndex + 1} active`"
+        :aria-label="t('beatSequence', { beats: meter.beats, beat: beat.beatIndex + 1 })"
       >
         <div
           v-for="(_, index) in meter.beats"
@@ -250,7 +265,7 @@ onBeforeUnmount(() => {
           :class="[`weight-${accentFor(meter.beats, index)}`, { 'is-current': index === beat.beatIndex, 'is-past': index < beat.beatIndex }]"
           :aria-current="index === beat.beatIndex ? 'step' : undefined"
         >
-          <span class="beat-step-label">{{ index + 1 }} <small>{{ meter.supported ? directionFor(meter.beats, index).toUpperCase() : 'PULSE' }}</small></span>
+          <span class="beat-step-label">{{ index + 1 }} <small>{{ directionLabel(meter.supported ? directionFor(meter.beats, index) : 'Pulse').toUpperCase() }}</small></span>
           <span class="beat-step-track"><i :style="{ transform: `scaleX(${index < beat.beatIndex ? 1 : index === beat.beatIndex ? beat.progress : 0})` }" /></span>
         </div>
       </div>
@@ -258,15 +273,15 @@ onBeforeUnmount(() => {
         v-if="meter.compound"
         class="subdivision-row"
       >
-        {{ position.timeSignature.denominator === 16 ? 'SIXTEENTHS' : 'EIGHTHS' }} <span
+        {{ position.timeSignature.denominator === 16 ? t('sixteenths') : t('eighths') }} <span
           v-for="unit in position.timeSignature.numerator"
           :key="unit"
           :class="{ 'is-current': unit === position.beatIndex + 1 }"
         >{{ unit }}</span>
       </div>
       <p class="gesture-legend">
-        <span><i class="legend-strong" />Strong</span><span v-if="meter.beats === 4"><i class="legend-secondary" />Medium</span><span><i />Light</span>
-        <span class="gesture-legend-note">{{ meter.compound ? 'Grouped in threes' : 'Rebound on every beat' }}</span>
+        <span><i class="legend-strong" />{{ t('strong') }}</span><span v-if="meter.beats === 4"><i class="legend-secondary" />{{ t('medium') }}</span><span><i />{{ t('light') }}</span>
+        <span class="gesture-legend-note">{{ meter.compound ? t('grouped') : t('rebound') }}</span>
       </p>
     </div>
   </div>

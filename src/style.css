@@ -45,6 +45,17 @@ button:focus-visible, a:focus-visible, label:focus-within { outline: 2px solid #
 .brand-mark svg { width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .brand-name { font: 600 19px var(--sans-display); letter-spacing: -.65px; }
 .topbar-tools { display: flex; align-items: center; gap: 26px; }
+.language-select {
+  min-height: 44px;
+  padding-inline: 0.6rem;
+  border: 1px solid #a79b91;
+  border-radius: 6px;
+  background: #fffaf6;
+  color: #423932;
+  font: inherit;
+  font-size: 12px;
+}
+.language-select:focus-visible { outline: 2px solid #a23925; outline-offset: 3px; }
 .workspace-mode { display: inline-flex; align-items: center; gap: 9px; color: #625d56; font-size: 12px; }
 .mode-dot { width: 7px; height: 7px; border-radius: 50%; background: #bd812d; box-shadow: 0 0 0 4px #bd812d1c; }
 .upload-button { position: relative; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 17px; overflow: hidden; border: 1px solid #c64d36; border-radius: 6px; background: var(--accent); color: #fffaf6; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .18s ease, transform .18s ease; }
@@ -232,6 +243,7 @@ h1, h2, p { margin: 0; }
   .brand-mark { width: 31px; height: 31px; }
   .brand-name { font-size: 17px; }
   .topbar-tools { gap: 8px; }
+  .topbar .workspace-mode { display: none; }
   .upload-button { min-height: 42px; gap: 6px; padding: 0 9px; font-size: 11px; }
   .upload-button svg { width: 15px; }
   .studio-intro { min-height: 176px; padding: 21px 17px; }
@@ -327,4 +339,8 @@ h1, h2, p { margin: 0; }
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-block: 0.75rem;
+}
+
+@media (max-width: 360px) {
+  .topbar { height: auto; min-height: 68px; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
 }

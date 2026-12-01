@@ -1,3 +1,4 @@
+import { ScoreError } from './score-error'
 import type { JSZipObject } from 'jszip'
 
 const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
@@ -24,7 +25,7 @@ function readEntry(entry: JSZipObject, limit: number): Promise<string> {
       bytes += chunk.byteLength
       if (bytes > limit) {
         stream.pause()
-        reject(new Error('The compressed MusicXML entry is too large.'))
+        reject(new ScoreError('entryTooLarge'))
         return
       }
       chunks.push(decoder.decode(chunk, { stream: true }))
@@ -37,18 +38,18 @@ function readEntry(entry: JSZipObject, limit: number): Promise<string> {
 
 export async function readScoreFile(file: Pick<File, 'name' | 'size' | 'text' | 'arrayBuffer'>): Promise<string> {
   if (!/\.mxl$/i.test(file.name)) return file.text()
-  if (file.size > MAX_ARCHIVE_BYTES) throw new Error('The compressed MusicXML file is too large.')
+  if (file.size > MAX_ARCHIVE_BYTES) throw new ScoreError('archiveTooLarge')
 
   const { default: JSZip } = await import('jszip')
   const archive = await JSZip.loadAsync(await file.arrayBuffer())
   const container = archive.file('META-INF/container.xml')
-  if (!container) throw new Error('This .mxl file is missing META-INF/container.xml.')
+  if (!container) throw new ScoreError('missingManifest')
 
   const manifest = new DOMParser().parseFromString(await readEntry(container, 64 * 1024), 'application/xml')
   const roots = Array.from(manifest.querySelectorAll('rootfile[full-path]'))
   const root = roots.find(item => item.getAttribute('media-type') === 'application/vnd.recordare.musicxml+xml') ?? roots[0]
   const path = root?.getAttribute('full-path')
   const score = path ? archive.file(path) : null
-  if (!score) throw new Error('The MusicXML score listed in this .mxl file could not be found.')
+  if (!score) throw new ScoreError('missingArchiveScore')
   return readEntry(score, MAX_SCORE_BYTES)
 }

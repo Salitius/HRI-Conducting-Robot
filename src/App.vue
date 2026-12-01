@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { language, t, type MessageKey } from './i18n'
+import { ScoreError } from './music/score-error'
 import ConductorRobot from './components/ConductorRobot.vue'
 import PracticeFeedback from './components/PracticeFeedback.vue'
 import SheetMusicViewer from './components/SheetMusicViewer.vue'
@@ -15,10 +17,13 @@ const parts = ref<ScorePart[]>([])
 const selectedPart = ref('')
 let fullScore = ''
 let scoreName = ''
-const title = ref('Loading demo…')
+const scoreTitle = ref('')
+const titleStatus = ref<'loadingDemo' | 'chooseMusicXml'>('loadingDemo')
+const title = computed(() => scoreTitle.value || t(titleStatus.value))
 const timeline = ref<MusicalTimeline>()
 const playbackState = ref<PlaybackState>('stopped')
-const message = ref('')
+const notice = ref<MessageKey>()
+const message = computed(() => notice.value ? t(notice.value) : '')
 const resetCount = ref(0)
 const firstMeasure = ref(0)
 const lastMeasure = ref(0)
@@ -38,6 +43,10 @@ let frame = 0
 let scoreRequest = 0
 
 const playing = computed(() => playbackState.value === 'playing')
+const measureCount = computed(() => {
+  const count = timeline.value?.measures.length ?? 0
+  return t(count === 1 ? 'oneMeasure' : 'measureCount', { count })
+})
 const meterLabel = computed(() => `${position.value.timeSignature.numerator}/${position.value.timeSignature.denominator}`)
 const displayedBpm = computed(() => Math.round(position.value.bpm))
 const elapsedLabel = computed(() => formatTime(position.value.elapsedSeconds))
@@ -54,16 +63,17 @@ function loadScore(source: string, fallbackName: string, partId?: string): void 
     scoreName = fallbackName
     parts.value = available
     selectedPart.value = part ?? ''
-    xml.value = practiceScore; timeline.value = parsed; title.value = parsed.title || fallbackName
+    xml.value = practiceScore; timeline.value = parsed; scoreTitle.value = parsed.title || fallbackName
     engine?.dispose(); engine = new PlaybackEngine(parsed)
     firstMeasure.value = 0
     lastMeasure.value = parsed.measures.length - 1
     configureRange()
     engine.setMetronome(metronome.value)
-    const defaults = [parsed.initialTempo.isDefault ? 'tempo · 100 BPM' : '', parsed.defaultedMeter ? 'meter · 4/4' : ''].filter(Boolean)
-    message.value = defaults.length ? `Using default ${defaults.join(' and ')}` : ''
+    notice.value = parsed.initialTempo.isDefault
+      ? (parsed.defaultedMeter ? 'defaultTempoAndMeter' : 'defaultTempo')
+      : (parsed.defaultedMeter ? 'defaultMeter' : undefined)
   } catch (cause) {
-    message.value = cause instanceof Error ? cause.message : 'Could not load this MusicXML file.'
+    notice.value = cause instanceof ScoreError ? cause.key : 'loadFailed'
   }
 }
 
@@ -83,7 +93,7 @@ async function upload(event: Event): Promise<void> {
     const source = await readScoreFile(file)
     if (request === scoreRequest) loadScore(source, file.name)
   } catch (cause) {
-    if (request === scoreRequest) message.value = cause instanceof Error ? cause.message : 'Could not read this file.'
+    if (request === scoreRequest) notice.value = cause instanceof ScoreError ? cause.key : 'readFailed'
   }
 }
 
@@ -95,10 +105,10 @@ async function togglePlayback(): Promise<void> {
     try {
       await current.play()
       if (current !== engine) return
-      message.value = ''
+      notice.value = undefined
     } catch {
       if (current !== engine) return
-      message.value = 'Audio playback is unavailable. Try a current desktop browser.'
+      notice.value = 'audioUnavailable'
     }
   }
   tick()
@@ -176,8 +186,8 @@ onMounted(async () => {
     if (request === scoreRequest) loadScore(source, 'Little Robot Waltz')
   } catch {
     if (request !== scoreRequest) return
-    title.value = 'Choose a MusicXML score'
-    message.value = 'The bundled demo could not be loaded.'
+    titleStatus.value = 'chooseMusicXml'
+    notice.value = 'demoFailed'
   }
 })
 onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dispose() })
@@ -189,7 +199,7 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
       <a
         class="brand"
         href="/"
-        aria-label="Conductron home"
+        :aria-label="t('home')"
       >
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M7 5v10.5a2.5 2.5 0 1 1-2-2.45V7l12-2v9.5a2.5 2.5 0 1 1-2-2.45V3L7 5Z" /></svg>
@@ -197,10 +207,18 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
         <span class="brand-name">conductron</span>
       </a>
       <div class="topbar-tools">
-        <span class="workspace-mode"><span class="mode-dot" />Music practice</span>
+        <select
+          v-model="language"
+          class="language-select"
+          :aria-label="t('language')"
+        >
+          <option value="en" lang="en">English</option>
+          <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+        </select>
+        <span class="workspace-mode"><span class="mode-dot" />{{ t('musicPractice') }}</span>
         <label class="upload-button">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5V19h14v-4.5" /></svg>
-          <span>Open score</span>
+          <span>{{ t('openScore') }}</span>
           <input
         type="file"
         accept=".xml,.musicxml,.mxl,application/xml,text/xml,application/vnd.recordare.musicxml"
@@ -210,34 +228,34 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
       </div>
     </header>
 
-    <section class="studio-intro" aria-label="Practice studio introduction">
+    <section class="studio-intro" :aria-label="t('introRegion')">
       <div class="intro-copy">
-        <div class="eyebrow"><span class="eyebrow-index">01</span> VIRTUAL CONDUCTOR PRACTICE</div>
-        <h1>Conduct along with<br><em>your score.</em></h1>
-        <p>A beat-by-beat guide for every measure.</p>
+        <div class="eyebrow"><span class="eyebrow-index">01</span> {{ t('virtualPractice') }}</div>
+        <h1>{{ t('heroLead') }}<br><em>{{ t('heroEmphasis') }}</em></h1>
+        <p>{{ t('intro') }}</p>
       </div>
       <div class="intro-mark" aria-hidden="true">
         <svg viewBox="0 0 120 64" fill="none"><path d="M2 34h16l8-22 14 43 12-34 10 20h12l7-13 8 10h29" /></svg>
-        <span>SCORE · TEMPO · GESTURE</span>
+        <span>{{ t('introMark') }}</span>
       </div>
     </section>
 
-    <section class="workspace" aria-label="Conducting workspace">
+    <section class="workspace" :aria-label="t('workspace')">
       <div class="score-column">
         <div class="score-heading">
           <div class="score-title-group">
-            <div class="eyebrow"><span class="eyebrow-line" /> NOW REHEARSING</div>
+            <div class="eyebrow"><span class="eyebrow-line" /> {{ t('rehearsing') }}</div>
             <h2>{{ title }}</h2>
           </div>
-          <div class="score-meta" aria-label="Score tempo and meter">
+          <div class="score-meta" :aria-label="t('scoreMeta')">
             <span class="meta-chip"><span class="meta-symbol">♩</span>{{ displayedBpm }} BPM</span>
-            <span class="meta-chip">{{ meterLabel }} <span class="meta-label">METER</span></span>
+            <span class="meta-chip">{{ meterLabel }} <span class="meta-label">{{ t('meter') }}</span></span>
           </div>
         </div>
         <label v-if="parts.length > 1" class="score-part">
-          Practice part
+          {{ t('part') }}
           <select :value="selectedPart" @change="changePart">
-            <option v-for="part in parts" :key="part.id" :value="part.id">{{ part.name }}</option>
+            <option v-for="(part, index) in parts" :key="part.id" :value="part.id">{{ part.name || t('unnamedPart', { number: index + 1 }) }}</option>
           </select>
         </label>
         <SheetMusicViewer
@@ -254,15 +272,15 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
             <span class="empty-score-icon" aria-hidden="true">
               <svg viewBox="0 0 32 32" fill="none"><path d="M8 5h11l6 6v16H8V5Z" /><path d="M19 5v7h6M12 17h9M12 21h9" /></svg>
             </span>
-            <strong>Your score will appear here</strong>
-            <span>Open a MusicXML file to start a rehearsal.</span>
-            <label class="empty-upload">Choose a score
+            <strong>{{ t('emptyTitle') }}</strong>
+            <span>{{ t('emptyHelp') }}</span>
+            <label class="empty-upload">{{ t('chooseScore') }}
               <input type="file" accept=".xml,.musicxml,.mxl,application/xml,text/xml,application/vnd.recordare.musicxml" @change="upload">
             </label>
           </div>
         </div>
         <div class="score-footer">
-          <span class="measure-count"><span class="tiny-bars" aria-hidden="true"><i /><i /><i /><i /></span>{{ timeline?.measures.length ?? 0 }} measures</span>
+          <span class="measure-count"><span class="tiny-bars" aria-hidden="true"><i /><i /><i /><i /></span>{{ measureCount }}</span>
           <span class="score-time"><span>{{ elapsedLabel }}</span><span class="time-divider">/</span><span>{{ durationLabel }}</span></span>
         </div>
       </div>
@@ -272,10 +290,10 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
           <span
             class="live-dot"
             :class="{ active: playing }"
-          />{{ playing ? 'IN SESSION' : 'READY WHEN YOU ARE' }}
+          />{{ playing ? t('inSession') : t('ready') }}
         </div>
         <div class="conductor-heading">
-          <div><span class="panel-kicker">YOUR CONDUCTOR</span><h2>Keep the beat</h2></div>
+          <div><span class="panel-kicker">{{ t('yourConductor') }}</span><h2>{{ t('keepTheBeat') }}</h2></div>
           <span class="session-meter">{{ meterLabel }}</span>
         </div>
         <ConductorRobot
@@ -283,58 +301,58 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
           :playing="playing"
         />
         <fieldset v-if="timeline" class="practice-options">
-          <legend>Practice range</legend>
-          <label>From measure
+          <legend>{{ t('range') }}</legend>
+          <label>{{ t('fromMeasure') }}
             <select v-model.number="firstMeasure" @change="configureRange">
               <option v-for="measure in timeline.measures" :key="measure.index" :value="measure.index">
                 {{ measure.index + 1 }}
               </option>
             </select>
           </label>
-          <label>Through measure
+          <label>{{ t('throughMeasure') }}
             <select v-model.number="lastMeasure" @change="configureRange">
               <option v-for="measure in timeline.measures.slice(firstMeasure)" :key="measure.index" :value="measure.index">
                 {{ measure.index + 1 }}
               </option>
             </select>
           </label>
-          <label><input v-model="countIn" type="checkbox" @change="configureRange"> One-bar count-in</label>
-          <label><input v-model="loop" type="checkbox" @change="configureRange"> Loop range</label>
-          <p v-if="countingIn" class="count-in">Count-in · {{ position.beatIndex + 1 }}/{{ position.timeSignature.numerator }}</p>
+          <label><input v-model="countIn" type="checkbox" @change="configureRange"> {{ t('oneBarCountIn') }}</label>
+          <label><input v-model="loop" type="checkbox" @change="configureRange"> {{ t('loopRange') }}</label>
+          <p v-if="countingIn" class="count-in">{{ t('countIn', { beat: position.beatIndex + 1, beats: position.timeSignature.numerator }) }}</p>
         </fieldset>
         <fieldset v-if="timeline" class="practice-options">
-          <legend>Practice tempo</legend>
-          <label>Speed
+          <legend>{{ t('practiceTempo') }}</legend>
+          <label>{{ t('speed') }}
             <select v-model.number="speed" @change="configureTempo">
               <option v-for="percent in [40, 60, 80, 100, 120]" :key="percent" :value="percent">
                 {{ percent }}%
               </option>
             </select>
           </label>
-          <label><input v-model="metronome" type="checkbox" @change="engine?.setMetronome(metronome)"> Audible metronome</label>
-          <label>Conductor timing
+          <label><input v-model="metronome" type="checkbox" @change="engine?.setMetronome(metronome)"> {{ t('metronome') }}</label>
+          <label>{{ t('conductorTiming') }}
             <select v-model="follow" @change="configureTempo">
-              <option :value="false">Score tempo</option>
-              <option :value="true">Follow performance</option>
+              <option :value="false">{{ t('scoreTempo') }}</option>
+              <option :value="true">{{ t('followPerformance') }}</option>
             </select>
           </label>
           <p v-if="follow" class="count-in">
-            {{ following ? `Following at ${displayedBpm} BPM` : 'Start the microphone and conductor, then play at least three notes.' }}
+            {{ following ? t('followingAt', { bpm: displayedBpm }) : t('followHelp') }}
           </p>
-          <p v-if="metronome" class="count-in">Use headphones when practicing with the microphone.</p>
+          <p v-if="metronome" class="count-in">{{ t('headphones') }}</p>
         </fieldset>
         <div class="transport">
           <button
             class="transport-reset"
-            aria-label="Reset to start measure"
-            title="Reset"
+            :aria-label="t('resetMeasure')"
+            :title="t('reset')"
             @click="reset"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4.5 11a7.5 7.5 0 1 1 .8 4.5M4.5 11V5.5M4.5 11H10" /></svg>
           </button>
           <button
             class="transport-play"
-            :aria-label="playing ? 'Pause' : 'Start conducting'"
+            :aria-label="playing ? t('pause') : t('startConducting')"
             @click="togglePlayback"
           >
             <span
@@ -345,7 +363,7 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
             class="play-icon"
           ><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m9 5 10 7-10 7V5Z" /></svg></span>
           </button>
-          <span class="transport-hint">{{ playing ? 'PAUSE' : playbackState === 'paused' ? 'RESUME' : 'START' }}</span>
+          <span class="transport-hint">{{ playing ? t('pauseHint') : playbackState === 'paused' ? t('resumeHint') : t('startHint') }}</span>
         </div>
         <p
           v-if="message"
@@ -370,12 +388,12 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
           @retry-measure="retryMeasure"
         />
         <div class="source-note">
-          {{ follow ? 'Gestures adapt to your recent playing tempo' : 'Gestures follow the selected practice tempo' }}
+          {{ follow ? t('adaptiveGestures') : t('fixedGestures') }}
         </div>
       </aside>
     </section>
     <footer class="page-footer">
-      <span class="footer-brand">CONDUCTRON <span class="footer-separator">/</span> PRACTICE MODE</span><span>{{ follow ? 'Performance-led timing' : 'Score-led timing' }}</span>
+      <span class="footer-brand">CONDUCTRON <span class="footer-separator">/</span> {{ t('practiceMode') }}</span><span>{{ follow ? t('adaptiveTiming') : t('fixedTiming') }}</span>
     </footer>
   </main>
 </template>
