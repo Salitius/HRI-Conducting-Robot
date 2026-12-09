@@ -119,7 +119,9 @@ h1, h2, p { margin: 0; }
 .conductor-heading h2 { color: #302923; font: 500 21px/1.2 var(--display); letter-spacing: -.3px; }
 .session-meter { padding: 6px 8px; border: 1px solid #d6bda9; border-radius: 5px; background: #f8eee5; color: #654b3c; font: 10px var(--mono); }
 .conductor-visual { z-index: 1; width: 100%; }
-.stage-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 13px; color: #75685e; font-size: 8px; letter-spacing: .9px; }
+.stage-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 13px; color: #75685e; font-size: 8px; letter-spacing: .9px; }
+.conducting-style { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0; }
+.conducting-style select { min-height: 44px; padding: 0 8px; border: 1px solid #d5b5a0; border-radius: 5px; background: #f9ede3; color: #a74731; font: inherit; cursor: pointer; }
 .path-toggle { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #d5b5a0; border-radius: 5px; background: #f9ede3; color: #a74731; font-size: 11px; letter-spacing: 0; cursor: pointer; transition: background .18s ease, border-color .18s ease; }
 .path-toggle:hover { border-color: #bd7458; background: #f7e2d4; }
 .path-toggle[aria-pressed="false"] { border-color: #d9c9bc; background: transparent; color: #6e655d; }

@@ -2,13 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import * as THREE from 'three'
-import { accentFor, conductingMeter, conductingPosition, directionFor, patternFor, poseAt } from '../conductor/conducting-patterns'
+import { accentFor, conductingMeter, conductingPosition, conductingStyles, directionFor, patternFor, poseAt, type ConductingStyle } from '../conductor/conducting-patterns'
 import { createConductor, gesturePoint } from '../conductor/conductor-model'
 import type { MusicalPosition } from '../music/types'
 
 const props = defineProps<{ position: MusicalPosition; playing: boolean }>()
 const host = ref<HTMLDivElement>()
 const showPath = ref(true)
+const conductingStyle = ref<ConductingStyle>('normal')
 const error = ref(false)
 const projectionVersion = ref(0)
 let renderer: THREE.WebGLRenderer | undefined
@@ -45,6 +46,11 @@ function project(point: THREE.Vector3): { x: number; y: number } {
   const projected = camera ? point.clone().project(camera) : new THREE.Vector3()
   return { x: (projected.x + 1) * 230, y: (1 - projected.y) * 230 }
 }
+
+function gestureAt(beatIndex: number, progress: number) {
+  return poseAt(meter.value.beats, beatIndex, progress, conductingStyle.value)
+}
+
 const guide = computed(() => {
   void projectionVersion.value
   if (!camera) return { points: [], path: '' }
@@ -52,7 +58,7 @@ const guide = computed(() => {
   const path: string[] = []
   for (let i = 0; i < meter.value.beats; i++) {
     for (let sample = 0; sample <= 32; sample++) {
-      const p = project(gesturePoint(poseAt(meter.value.beats, i, sample / 32)))
+      const p = project(gesturePoint(gestureAt(i, sample / 32)))
       path.push(`${i === 0 && sample === 0 ? 'M' : 'L'}${p.x.toFixed(2)},${p.y.toFixed(2)}`)
     }
   }
@@ -65,13 +71,13 @@ const trail = computed(() => {
   const length = Math.min(0.42, current)
   return Array.from({ length: 25 }, (_, index) => {
     const time = current - length + index / 24 * length
-    const p = project(gesturePoint(poseAt(meter.value.beats, Math.floor(time), time % 1)))
+    const p = project(gesturePoint(gestureAt(Math.floor(time), time % 1)))
     return `${p.x.toFixed(2)},${p.y.toFixed(2)}`
   }).join(' ')
 })
 const tipPoint = computed(() => {
   void projectionVersion.value
-  return project(gesturePoint(poseAt(meter.value.beats, beat.value.beatIndex, beat.value.progress)))
+  return project(gesturePoint(gestureAt(beat.value.beatIndex, beat.value.progress)))
 })
 
 function releaseScene(): void {
@@ -140,7 +146,7 @@ onMounted(() => {
     const animate = () => {
       if (disposed) return
       frame = requestAnimationFrame(animate)
-      const pose = poseAt(meter.value.beats, beat.value.beatIndex, beat.value.progress)
+      const pose = gestureAt(beat.value.beatIndex, beat.value.progress)
       // Sample score time directly: frame-dependent easing would make the ictus late.
       conductor.update(pose, pulse.value, props.playing)
       if (renderer && scene && camera) renderer.render(scene, camera)
@@ -168,6 +174,16 @@ onBeforeUnmount(() => {
   <div class="conductor-visual">
     <div class="stage-toolbar">
       <span>{{ t('musicianView') }}</span>
+      <label class="conducting-style">
+        {{ t('conductingStyle') }}
+        <select v-model="conductingStyle">
+          <option
+            v-for="style in conductingStyles"
+            :key="style"
+            :value="style"
+          >{{ t(style) }}</option>
+        </select>
+      </label>
       <button
         class="path-toggle"
         :aria-pressed="showPath"

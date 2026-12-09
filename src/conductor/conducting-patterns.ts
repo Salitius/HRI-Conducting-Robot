@@ -3,7 +3,15 @@ import type { MusicalPosition, TimeSignature } from '../music/types'
 /** Coordinates are seen by the musicians: the conductor's right is screen-left. */
 export interface GesturePose { x: number; y: number }
 export type BeatAccent = 'strong' | 'secondary' | 'weak'
+export const conductingStyles = ['normal', 'staccato', 'legato'] as const
+export type ConductingStyle = (typeof conductingStyles)[number]
 export interface ConductingMeter { beats: number; unitsPerBeat: number; supported: boolean; compound: boolean }
+
+const reboundScale: Record<ConductingStyle, number> = {
+  normal: 1,
+  staccato: 1.25,
+  legato: 0.55,
+}
 
 const patterns: Record<number, GesturePose[]> = {
   1: [{ x: 0, y: -0.48 }],
@@ -38,17 +46,22 @@ export function patternFor(beats: number): readonly GesturePose[] {
 }
 
 /** Every integer beat is an ictus. Lift immediately, then arrive at the next ictus exactly on time. */
-export function poseAt(beats: number, beatIndex: number, progress: number): GesturePose {
+export function poseAt(beats: number, beatIndex: number, progress: number, style: ConductingStyle = 'normal'): GesturePose {
   const pattern = patternFor(beats)
   const index = ((beatIndex % pattern.length) + pattern.length) % pattern.length
   const from = pattern[index]!
   const to = pattern[(index + 1) % pattern.length]!
-  const t = Math.max(0, Math.min(1, progress))
+  const phase = Math.max(0, Math.min(1, progress))
+  // Staccato moves more quickly on either side of the beat.
+  const t = style === 'staccato'
+    ? phase + 0.8 * phase * (1 - phase) * (1 - 2 * phase)
+    : phase
   const u = 1 - t
   const upbeat = pattern.length > 1 && (index + 1) % pattern.length === pattern.length - 1
   const lift = index === 0 ? 0.68 : 0.4
-  const c1 = { x: from.x, y: from.y + (index === pattern.length - 1 && pattern.length > 1 ? 0.12 : lift) }
-  const c2 = { x: to.x, y: to.y + (upbeat ? -0.38 : 0.5) }
+  const rebound = reboundScale[style]
+  const c1 = { x: from.x, y: from.y + (index === pattern.length - 1 && pattern.length > 1 ? 0.12 : lift) * rebound }
+  const c2 = { x: to.x, y: to.y + (upbeat ? -0.38 : 0.5) * rebound }
   return {
     x: u ** 3 * from.x + 3 * u ** 2 * t * c1.x + 3 * u * t ** 2 * c2.x + t ** 3 * to.x,
     y: u ** 3 * from.y + 3 * u ** 2 * t * c1.y + 3 * u * t ** 2 * c2.y + t ** 3 * to.y,
