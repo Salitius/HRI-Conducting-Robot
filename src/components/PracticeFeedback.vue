@@ -29,11 +29,26 @@ let session: PracticeSession | undefined
 const notes = computed(() => practiceNotes(props.timeline).filter(
   note => note.measure > props.firstMeasure && note.measure <= props.lastMeasure + 1,
 ))
-const state = ref<'idle' | 'requesting' | 'listening' | 'complete'>('idle')
+const source = ref<'microphone' | 'file'>('microphone')
+const fileMode = computed(() => source.value === 'file')
+const audioFile = shallowRef<File>()
+const state = ref<'idle' | 'requesting' | 'listening' | 'complete' | 'ended'>('idle')
+const busy = computed(() => state.value === 'requesting' || state.value === 'listening')
+const status = computed<MessageKey>(() => {
+  if (error.value) return error.value
+  if (state.value === 'requesting') return fileMode.value ? 'fileLoading' : 'micWaiting'
+  if (state.value === 'complete') return fileMode.value ? 'filePhraseComplete' : 'phraseComplete'
+  if (state.value === 'ended') return 'fileEnded'
+  if (state.value === 'idle') return fileMode.value ? 'fileReady' : 'micOff'
+  if (props.loop && result.value?.accepted && result.value.index === notes.value.length - 1) return 'loopComplete'
+  if (!fileMode.value) return 'micOn'
+  return waitingForConductor() ? 'fileWaiting' : 'filePlaying'
+})
 const error = ref<MessageKey>()
 const result = shallowRef<{ index: number; accepted: boolean; detected: number | null; tempoRatio: number | null }>()
 let context: AudioContext | undefined
 let stream: MediaStream | undefined
+let filePlayer: AudioBufferSourceNode | undefined
 let frame = 0
 let request = 0
 
@@ -76,19 +91,38 @@ function saveReview(): void {
   if (rows?.length) review.value = rows
 }
 
-function stop(next: 'idle' | 'complete' = 'idle'): void {
+function stopFile(): void {
+  if (!filePlayer) return
+  filePlayer.onended = null
+  filePlayer.stop()
+  filePlayer.disconnect()
+  filePlayer = undefined
+}
+
+function waitingForConductor(): boolean {
+  return props.countingIn || ((props.loop || props.follow) && props.playbackState !== 'playing')
+}
+
+function stop(next: 'idle' | 'complete' | 'ended' = 'idle'): void {
   request++
   cancelAnimationFrame(frame)
+  stopFile()
   stream?.getTracks().forEach(track => track.stop())
   stream = undefined
   if (context) void context.close().catch(() => {})
   context = undefined
   state.value = next
-  if (next === 'idle') emit('tempoEstimate', null)
+  if (next !== 'complete') emit('tempoEstimate', null)
+}
+
+function chooseFile(event: Event): void {
+  const input = event.target as HTMLInputElement
+  audioFile.value = input.files?.[0]
+  input.value = ''
 }
 
 async function toggle(): Promise<void> {
-  if (state.value === 'listening' || state.value === 'requesting') {
+  if (busy.value) {
     saveReview()
     stop()
     return
@@ -97,9 +131,11 @@ async function toggle(): Promise<void> {
   result.value = undefined
   review.value = []
   session = undefined
-  if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
+  const file = fileMode.value ? audioFile.value : undefined
+  if (fileMode.value && !file) return
+  if (!window.AudioContext || (!file && !navigator.mediaDevices?.getUserMedia)) {
     state.value = 'idle'
-    error.value = 'micUnavailable'
+    error.value = file ? 'audioUnavailable' : 'micUnavailable'
     return
   }
 
@@ -110,29 +146,37 @@ async function toggle(): Promise<void> {
     context = audio
     await audio.resume()
     if (current !== request) return
-    const input = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    })
-    if (current !== request) {
-      input.getTracks().forEach(track => track.stop())
-      return
-    }
-    stream = input
-    for (const track of input.getAudioTracks()) {
-      track.addEventListener('ended', () => {
-        if (current !== request) return
-        stop()
-        error.value = 'micDisconnected'
-      })
-    }
     const analyser = audio.createAnalyser()
     analyser.fftSize = 4096
-    audio.createMediaStreamSource(input).connect(analyser)
+    const recording = file ? await audio.decodeAudioData(await file.arrayBuffer()) : undefined
+    if (current !== request) return
+    if (recording) {
+      analyser.connect(audio.destination)
+    } else {
+      const input = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      })
+      if (current !== request) {
+        input.getTracks().forEach(track => track.stop())
+        return
+      }
+      stream = input
+      for (const track of input.getAudioTracks()) {
+        track.addEventListener('ended', () => {
+          if (current !== request) return
+          stop()
+          error.value = 'micDisconnected'
+        })
+      }
+      audio.createMediaStreamSource(input).connect(analyser)
+    }
     const samples = new Float32Array(analyser.fftSize)
     const difference = new Float32Array(samples.length / 2)
     session = new PracticeSession(notes.value, props.speed)
     let iteration = props.iteration
     let lastSample = -Infinity
+    let fileOffset = 0
+    let fileStartedAt = 0
     state.value = 'listening'
     emit('matchedNotes', 0, iteration)
 
@@ -140,12 +184,39 @@ async function toggle(): Promise<void> {
       if (!session) return
       if (iteration !== props.iteration) {
         saveReview()
+        stopFile()
+        fileOffset = 0
+        lastSample = -Infinity
         iteration = props.iteration
         session = new PracticeSession(notes.value, props.speed)
         result.value = undefined
       }
-      const waiting = props.countingIn || ((props.loop || props.follow) && props.playbackState !== 'playing')
-      const now = audio.currentTime
+      const waiting = waitingForConductor()
+      const audioTime = audio.currentTime
+      if (recording) {
+        if (filePlayer && (waiting || session.complete)) {
+          fileOffset += audioTime - fileStartedAt
+          stopFile()
+        }
+        if (!filePlayer && !waiting && !session.complete) {
+          if (fileOffset >= recording.duration) {
+            saveReview()
+            stop('ended')
+            return
+          }
+          const player = audio.createBufferSource()
+          player.buffer = recording
+          player.connect(analyser)
+          player.onended = () => {
+            saveReview()
+            stop('ended')
+          }
+          player.start(audioTime, fileOffset)
+          filePlayer = player
+          fileStartedAt = audioTime
+        }
+      }
+      const now = recording ? fileOffset + audioTime - fileStartedAt : audioTime
       if (!waiting && !session.complete && now - lastSample >= 0.024) {
         lastSample = now
         analyser.getFloatTimeDomainData(samples)
@@ -171,18 +242,19 @@ async function toggle(): Promise<void> {
   } catch (cause) {
     if (current !== request) return
     stop()
-    error.value = cause instanceof DOMException && cause.name === 'NotAllowedError'
+    error.value = file ? 'fileFailed' : cause instanceof DOMException && cause.name === 'NotAllowedError'
       ? 'micDenied'
       : 'micFailed'
   }
 }
 
-watch([() => props.timeline, () => props.resetCount, () => props.speed], () => {
+watch([() => props.timeline, () => props.resetCount, () => props.speed, source, audioFile], () => {
   stop()
   session = undefined
   result.value = undefined
   review.value = []
   error.value = undefined
+  emit('matchedNotes', 0, props.iteration)
 })
 onBeforeUnmount(() => stop())
 </script>
@@ -199,19 +271,33 @@ onBeforeUnmount(() => stop())
       {{ t('micRange') }}
     </p>
     <template v-else>
-      <p>{{ t('startFirstNote') }} {{ loop || follow ? t('syncHelp') : t('visualHelp') }}</p>
+      <div class="practice-source">
+        <label>{{ t('audioSource') }}
+          <select v-model="source" :disabled="busy">
+            <option value="microphone">{{ t('microphone') }}</option>
+            <option value="file">{{ t('audioFileTest') }}</option>
+          </select>
+        </label>
+        <label v-if="fileMode">{{ t('chooseAudioFile') }}
+          <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" :disabled="busy" @change="chooseFile">
+        </label>
+        <p v-if="fileMode && audioFile" class="practice-filename">{{ audioFile.name }}</p>
+      </div>
+      <p v-if="fileMode">{{ t(loop || follow ? 'fileSyncHelp' : 'fileHelp') }}</p>
+      <p v-else>{{ t('startFirstNote') }} {{ loop || follow ? t('syncHelp') : t('visualHelp') }}</p>
       <button
         class="practice-button"
         type="button"
+        :disabled="fileMode && !audioFile"
         @click="toggle"
       >
-        {{ state === 'requesting' ? t('cancel') : state === 'listening' ? t('stopMic') : t('startMic') }}
+        {{ state === 'requesting' ? t('cancel') : state === 'listening' ? t(fileMode ? 'stopFile' : 'stopMic') : t(fileMode ? 'startFile' : 'startMic') }}
       </button>
       <p
         class="practice-status"
         role="status"
       >
-        {{ error ? t(error) : (state === 'requesting' ? t('micWaiting') : state === 'listening' ? (loop && result?.accepted && result.index === notes.length - 1 ? t('loopComplete') : t('micOn')) : state === 'complete' ? t('phraseComplete') : t('micOff')) }}
+        {{ t(status) }}
       </p>
       <template v-if="state === 'listening' || result">
         <dl class="practice-readings">

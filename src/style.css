@@ -275,6 +275,10 @@ h1, h2, p { margin: 0; }
 }
 .practice-panel h3 { margin: 0 0 6px; font: 600 18px var(--sans-display); }
 .practice-panel p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.practice-source { display: grid; gap: 6px; margin: 10px 0; font-size: 14px; }
+.practice-source label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.practice-source select, .practice-source input { max-width: 100%; font: inherit; }
+.practice-filename { overflow-wrap: anywhere; }
 .practice-button {
   min-height: 44px;
   margin: 10px 0 6px;
@@ -287,6 +291,7 @@ h1, h2, p { margin: 0; }
   cursor: pointer;
 }
 .practice-button:hover { background: var(--surface-peach); }
+.practice-button:disabled { opacity: 0.55; cursor: default; }
 .practice-button:focus-visible { outline: 2px solid var(--error); outline-offset: 3px; }
 .practice-panel .practice-status { font-weight: 600; }
 .practice-readings { display: grid; gap: 6px; margin: 10px 0; font-size: 14px; }
