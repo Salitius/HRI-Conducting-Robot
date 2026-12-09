@@ -62,15 +62,47 @@ describe('microphone practice', () => {
     session.sample(1, 60, 0.1)
     session.sample(1.03, 60, 0.1)
     expect(session.index).toBe(1)
-    session.sample(2, 65, 0.1)
-    session.sample(2.03, 65, 0.1)
+    session.sample(2, 53, 0.1)
+    session.sample(2.03, 53, 0.1)
     expect(session.index).toBe(2)
-    expect(session.detected).toBe(65)
+    expect(session.detected).toBe(53)
     expect(session.summarize()[0]).toMatchObject({ matched: 2, attempted: 3, firstTry: 2 })
     expect(session.complete).toBe(false)
     session.sample(2.2, 64, 0.1)
     session.sample(2.23, 64, 0.1)
     expect(session.complete).toBe(true)
     expect(session.summarize()[0]).toMatchObject({ matched: 3, attempted: 3, firstTry: 2 })
+  })
+
+  it.each([48, 72, 84])('accepts MIDI %s for a scored C4 and preserves its tuning offset', (midi) => {
+    const session = new PracticeSession([{ midi: 60, seconds: 0, measure: 1 }])
+    const played = midi - 0.3
+    session.sample(0, played, 0.1)
+    session.sample(0.03, played, 0.1)
+
+    expect(session.complete).toBe(true)
+    expect(session.summarize()[0].firstTry).toBe(1)
+    expect(session.pitchError(played)).toBeCloseTo(-0.3)
+  })
+
+  it('keeps the octave of the first correct note for the remaining notes', () => {
+    const notes = [60, 62, 64].map((midi, seconds) => ({ midi, seconds, measure: 1 }))
+    const session = new PracticeSession(notes)
+    function play(time: number, midi: number) {
+      session.sample(time, midi, 0.1)
+      session.sample(time + 0.03, midi, 0.1)
+    }
+
+    play(0, 61)
+    expect(session.octaveOffset).toBeUndefined()
+    play(0.2, 48)
+    expect(session.octaveOffset).toBe(-12)
+    play(1, 62)
+    expect(session.accepted).toBe(false)
+    expect(session.pitchError(62)).toBe(12)
+    play(1.2, 50)
+    expect(session.accepted).toBe(true)
+    play(2, 52)
+    expect(session.complete).toBe(true)
   })
 })

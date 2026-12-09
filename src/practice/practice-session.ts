@@ -64,10 +64,16 @@ export class PracticeSession {
   private intervals: number[] = []
   private reviews = new Map<number, NoteReview>()
 
-  constructor(private notes: PracticeNote[], private speed = 1) {}
+  constructor(private notes: PracticeNote[], private speed = 1, private lockedOctaveOffset?: number) {}
 
   get target() { return this.notes[this.index] }
   get complete() { return this.index === this.notes.length - 1 && this.accepted }
+  get octaveOffset() { return this.lockedOctaveOffset }
+
+  pitchError(midi: number): number {
+    const difference = midi - this.target.midi
+    return difference - (this.lockedOctaveOffset ?? 12 * Math.round(difference / 12))
+  }
 
   summarize(): MeasureReview[] {
     const measures = new Map<number, { matched: number; attempted: number; firstTry: number; ratios: number[] }>()
@@ -120,10 +126,12 @@ export class PracticeSession {
     if (this.accepted || this.lastAttack === -Infinity) return
     const review = this.reviews.get(this.index) ?? { matched: false, missedFirst: false }
     this.reviews.set(this.index, review)
-    if (Math.abs(midi - this.target.midi) >= 0.5) {
+    const pitchError = this.pitchError(midi)
+    if (Math.abs(pitchError) >= 0.5) {
       review.missedFirst = true
       return
     }
+    this.lockedOctaveOffset ??= 12 * Math.round((midi - this.target.midi) / 12)
     review.matched = true
     if (this.previousOnset !== undefined && this.index > 0) {
       const expected = this.target.seconds - this.notes[this.index - 1].seconds
