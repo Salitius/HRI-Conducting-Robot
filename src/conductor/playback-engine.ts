@@ -18,6 +18,11 @@ export class PlaybackEngine {
   private end: number
   private countIn = 0
   private loop = false
+  private followOnsets: readonly number[] = []
+  private matchedNotes = 0
+  get waitingForNote(): boolean {
+    return this.state === 'playing' && this.elapsed() === this.followOnsets[this.matchedNotes]
+  }
   iteration = 0
   countingIn = false
   state: PlaybackState = 'stopped'
@@ -41,12 +46,34 @@ export class PlaybackEngine {
 
   setRate(rate: number): void {
     if (this.rate === rate) return
-    if (this.state === 'playing') {
-      this.anchorPosition = this.elapsed()
-      this.anchor = this.context!.currentTime
-    }
+    if (this.state === 'playing') this.reanchor(this.elapsed())
     this.rate = rate
     this.restartMetronome()
+  }
+
+  setFollowOnsets(onsets: readonly number[], matchedNotes = 0): void {
+    const time = this.state === 'playing' ? this.elapsed() : this.pausedAt
+    this.followOnsets = onsets
+    this.matchedNotes = matchedNotes
+    this.reanchor(Math.min(time, this.followOnsets[this.matchedNotes] ?? Infinity))
+    this.restartMetronome()
+  }
+
+  matchNotes(count: number): void {
+    if (!this.followOnsets.length || count <= this.matchedNotes) return
+    const time = this.elapsed()
+    this.matchedNotes = count
+    this.reanchor(Math.max(time, this.followOnsets[count - 1] ?? time))
+    this.restartMetronome()
+  }
+
+  private reanchor(time: number): void {
+    if (this.state === 'playing') {
+      this.anchorPosition = time
+      this.anchor = this.context!.currentTime
+    } else {
+      this.pausedAt = time
+    }
   }
 
   setMetronome(enabled: boolean): void {
@@ -60,7 +87,13 @@ export class PlaybackEngine {
     const context = this.context ??= this.createAudioContext()
     if (context.state === 'suspended') await context.resume()
     if (request !== this.playRequest) return
-    if (this.state === 'finished' || this.state === 'stopped') this.pausedAt = this.start - this.countIn
+    if (this.state === 'finished' || this.state === 'stopped') {
+      if (this.state === 'finished' && this.followOnsets.length) {
+        this.matchedNotes = 0
+        this.iteration++
+      }
+      this.pausedAt = this.start - this.countIn
+    }
     this.anchor = context.currentTime
     this.anchorPosition = this.pausedAt
     this.state = 'playing'
@@ -76,6 +109,7 @@ export class PlaybackEngine {
     this.playRequest++
     this.stopMetronome()
     this.pausedAt = this.start
+    this.matchedNotes = 0
     this.iteration = 0
     this.countingIn = false
     this.state = 'stopped'
@@ -86,6 +120,7 @@ export class PlaybackEngine {
       const cycle = this.end - this.start + this.countIn
       const cycles = 1 + Math.floor((time - this.end) / cycle)
       this.iteration += cycles
+      this.matchedNotes = 0
       this.anchorPosition -= cycles * cycle
       time = this.elapsed()
     }
@@ -116,7 +151,8 @@ export class PlaybackEngine {
   }
 
   private elapsed(): number {
-    return this.anchorPosition + ((this.context?.currentTime ?? 0) - this.anchor) * this.rate
+    const time = this.anchorPosition + ((this.context?.currentTime ?? 0) - this.anchor) * this.rate
+    return Math.min(time, this.followOnsets[this.matchedNotes] ?? Infinity)
   }
 
   private restartMetronome(): void {
@@ -138,12 +174,13 @@ export class PlaybackEngine {
     const context = this.context!
     const now = context.currentTime
     const position = this.position()
-    if (this.state !== 'playing') return
+    if (this.state !== 'playing' || this.waitingForNote) return
     const { tempo, timeSignature } = this.timeline.measures[position.measureIndex]
     const beatSeconds = 60 / (tempo.quarterBpm * this.rate) * 4 / timeSignature.denominator
     const nextBeat = now + (1 - position.beatProgress) * beatSeconds
     const beatStart = nextBeat - beatSeconds
-    const rangeEnd = now + (this.end - this.elapsed()) / this.rate
+    const limit = Math.min(this.end, this.followOnsets[this.matchedNotes] ?? Infinity)
+    const rangeEnd = now + (limit - this.elapsed()) / this.rate
     if (beatStart >= this.nextClick && now - beatStart < 0.045) {
       this.clickAt(now, position.beatIndex === 0)
       this.nextClick = now + 0.002
