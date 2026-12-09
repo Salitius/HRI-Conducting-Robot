@@ -4,7 +4,7 @@ Conductron is a client-side virtual robot conductor. It reads intended tempo and
 
 ## Implemented
 
-- Load `.musicxml`, `.xml`, and `.mxl` files in the browser, or try the bundled Little Robot Waltz.
+- Load `.musicxml`, `.xml`, and `.mxl` files in the browser, or try the bundled Conducting Test score.
 - Choose a part in a multi-part score and parse its measures, meter, metronome tempo, and note onsets/durations into a shared timeline.
 - Render the uploaded score with OpenSheetMusicDisplay.
 - Animate a programmatic Three.js robot with 2/4, 3/4, and 4/4 patterns.

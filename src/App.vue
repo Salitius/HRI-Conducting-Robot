@@ -206,7 +206,7 @@ function tick(): void {
 onMounted(async () => {
   const request = ++scoreRequest
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}examples/waltz.musicxml`)
+    const response = await fetch(`${import.meta.env.BASE_URL}examples/default.musicxml`)
     if (!response.ok) throw new Error()
     const source = await response.text()
     if (request === scoreRequest) loadScore(source, 'Little Robot Waltz')
