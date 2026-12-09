@@ -16,6 +16,12 @@ function validPositive(value: string | undefined, fallback: number): number {
 
 const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 
+// MusicXML encodes the interval from written pitch to sounding pitch.
+export function writtenToSoundingOffset(transposition: Element): number {
+  return Number(childText(transposition, 'chromatic') ?? 0)
+    + 12 * Number(childText(transposition, 'octave-change') ?? 0)
+}
+
 function soundingMidi(note: Element, transpose: number): number | undefined {
   const pitch = note.querySelector('pitch')
   if (!pitch) return
@@ -52,8 +58,7 @@ export function parseMusicXML(xml: string): MusicalTimeline {
     const time = attributes?.querySelector('time')
     const transposition = attributes?.querySelector('transpose')
     if (transposition) {
-      transpose = Number(childText(transposition, 'chromatic') ?? 0)
-        + 12 * Number(childText(transposition, 'octave-change') ?? 0)
+      transpose = writtenToSoundingOffset(transposition)
     }
     if (measure.getAttribute('implicit') === 'yes'
       || measure.querySelector('backup, forward, chord, tie, tied, repeat, ending, octave-shift, direction > offset, sound[dacapo], sound[dalsegno], sound[tocoda], sound[fine]')

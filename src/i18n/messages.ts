@@ -158,6 +158,15 @@ const english = {
   beatSequence: "{beats} conducting beats per bar; beat {beat} active",
   renderFailed: "Could not render this score.",
   scorePreview: "Rendered sheet music",
+  instrumentKey: "Instrument key",
+  originalNotation: "Original notation",
+  concertPitch: "C · Concert pitch",
+  bFlatInstrument: "B♭ · Clarinet, trumpet, soprano sax",
+  bFlatTenorSax: "B♭ · Tenor sax",
+  aInstrument: "A · Clarinet",
+  eFlatInstrument: "E♭ · Alto sax",
+  eFlatBaritoneSax: "E♭ · Baritone sax",
+  fInstrument: "F · Horn",
 }
 
 export type MessageKey = keyof typeof english
@@ -322,6 +331,15 @@ const traditionalChinese: Record<MessageKey, string> = {
   beatSequence: "每小節 {beats} 拍，目前為第 {beat} 拍",
   renderFailed: "無法顯示此樂譜。",
   scorePreview: "樂譜預覽",
+  instrumentKey: "樂器調性",
+  originalNotation: "原始樂譜",
+  concertPitch: "C 調・實音",
+  bFlatInstrument: "B♭ 調・單簧管、小號、高音薩克斯風",
+  bFlatTenorSax: "B♭ 調・次中音薩克斯風",
+  aInstrument: "A 調・單簧管",
+  eFlatInstrument: "E♭ 調・中音薩克斯風",
+  eFlatBaritoneSax: "E♭ 調・上低音薩克斯風",
+  fInstrument: "F 調・法國號",
 }
 
 export const messages = { en: english, 'zh-Hant': traditionalChinese }

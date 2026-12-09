@@ -16,6 +16,7 @@ import { practiceNotes } from './practice/practice-session'
 const xml = ref('')
 const parts = ref<ScorePart[]>([])
 const selectedPart = ref('')
+const instrumentOffset = ref<number | null>(null)
 let fullScore = ''
 let scoreName = ''
 const scoreTitle = ref('')
@@ -284,9 +285,23 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
             <option v-for="(part, index) in parts" :key="part.id" :value="part.id">{{ part.name || t('unnamedPart', { number: index + 1 }) }}</option>
           </select>
         </label>
+        <label v-if="timeline" class="score-part">
+          {{ t('instrumentKey') }}
+          <select v-model="instrumentOffset">
+            <option :value="null">{{ t('originalNotation') }}</option>
+            <option :value="0">{{ t('concertPitch') }}</option>
+            <option :value="2">{{ t('bFlatInstrument') }}</option>
+            <option :value="14">{{ t('bFlatTenorSax') }}</option>
+            <option :value="3">{{ t('aInstrument') }}</option>
+            <option :value="9">{{ t('eFlatInstrument') }}</option>
+            <option :value="21">{{ t('eFlatBaritoneSax') }}</option>
+            <option :value="7">{{ t('fInstrument') }}</option>
+          </select>
+        </label>
         <SheetMusicViewer
           v-if="timeline"
           :xml="xml"
+          :instrument-offset="instrumentOffset"
           :position="position"
           :playing="playing"
         />
