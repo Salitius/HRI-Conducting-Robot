@@ -45,7 +45,14 @@ const status = computed<MessageKey>(() => {
   return waitingForConductor() ? 'fileWaiting' : 'filePlaying'
 })
 const error = ref<MessageKey>()
-const result = shallowRef<{ index: number; accepted: boolean; detected: number | null; tempoRatio: number | null }>()
+const result = shallowRef<{
+  index: number
+  accepted: boolean
+  detected: number | null
+  tempoRatio: number | null
+  octaveOffset?: number
+  cents: number | null
+}>()
 let context: AudioContext | undefined
 let stream: MediaStream | undefined
 let filePlayer: AudioBufferSourceNode | undefined
@@ -54,16 +61,14 @@ let request = 0
 
 const target = computed(() => notes.value[result.value?.index ?? 0])
 const upcoming = computed(() => result.value?.accepted ? notes.value[result.value.index + 1] : undefined)
-const cents = computed(() => {
-  const detected = result.value?.detected
-  return detected == null || !target.value ? null : Math.round((detected - target.value.midi) * 100)
-})
+const cents = computed(() => result.value?.cents ?? null)
+const octaveOffset = computed(() => result.value?.octaveOffset ?? 0)
 const pitch = computed(() => {
   const offset = cents.value
   if (offset === null || result.value?.detected == null) return t('pitchWaiting')
   if (Math.abs(offset) >= 50) return t('wrongPitch', { note: noteLabel(result.value.detected) })
   if (Math.abs(offset) <= 20) return t('inTune')
-  return t(offset > 0 ? 'sharp' : 'flat', { cents: Math.abs(offset) })
+  return t(offset > 0 ? 'sharp' : 'flat', { cents: Math.round(Math.abs(offset)) })
 })
 const tempo = computed(() => {
   const ratio = result.value?.tempoRatio
@@ -188,7 +193,7 @@ async function toggle(): Promise<void> {
         fileOffset = 0
         lastSample = -Infinity
         iteration = props.iteration
-        session = new PracticeSession(notes.value, props.speed)
+        session = new PracticeSession(notes.value, props.speed, session.octaveOffset)
         result.value = undefined
       }
       const waiting = waitingForConductor()
@@ -227,7 +232,14 @@ async function toggle(): Promise<void> {
           if (props.follow && session.tempoRatio !== null) emit('tempoEstimate', session.tempoRatio)
           emit('matchedNotes', session.index + 1, iteration)
         }
-        result.value = { index: session.index, accepted: session.accepted, detected: session.detected, tempoRatio: session.tempoRatio }
+        result.value = {
+          index: session.index,
+          accepted: session.accepted,
+          detected: session.detected,
+          tempoRatio: session.tempoRatio,
+          octaveOffset: session.octaveOffset,
+          cents: session.detected === null ? null : session.pitchError(session.detected) * 100,
+        }
         if (session.complete) {
           saveReview()
           if (!props.loop) {
@@ -301,9 +313,9 @@ onBeforeUnmount(() => stop())
       </p>
       <template v-if="state === 'listening' || result">
         <dl class="practice-readings">
-          <div><dt>{{ t('target') }}</dt><dd>{{ t('noteMeasure', { note: noteLabel(target.midi), measure: target.measure }) }}</dd></div>
+          <div><dt>{{ t('target') }}</dt><dd>{{ t('noteMeasure', { note: noteLabel(target.midi + octaveOffset), measure: target.measure }) }}</dd></div>
           <div v-if="upcoming">
-            <dt>{{ t('nextNote') }}</dt><dd>{{ t('noteMeasure', { note: noteLabel(upcoming.midi), measure: upcoming.measure }) }}</dd>
+            <dt>{{ t('nextNote') }}</dt><dd>{{ t('noteMeasure', { note: noteLabel(upcoming.midi + octaveOffset), measure: upcoming.measure }) }}</dd>
           </div>
           <div><dt>{{ t('pitch') }}</dt><dd>{{ pitch }}</dd></div>
           <div><dt>{{ t('tempo') }}</dt><dd>{{ tempo }}</dd></div>
