@@ -11,6 +11,7 @@ import { listScoreParts, selectScorePart, type ScorePart } from './music/score-p
 import { readScoreFile } from './music/score-file'
 import { parseMusicXML } from './music/musicxml-parser'
 import type { MusicalPosition, MusicalTimeline } from './music/types'
+import { practiceNotes } from './practice/practice-session'
 
 const xml = ref('')
 const parts = ref<ScorePart[]>([])
@@ -33,6 +34,8 @@ const speed = ref(100)
 const metronome = ref(false)
 const follow = ref(false)
 const following = ref(false)
+const waitingForNote = ref(false)
+let matchedNotes = 0
 let followRatio = 1
 let lastEstimate = 0
 const countingIn = ref(false)
@@ -43,6 +46,11 @@ let frame = 0
 let scoreRequest = 0
 
 const playing = computed(() => playbackState.value === 'playing')
+const followOnsets = computed(() => timeline.value
+  ? practiceNotes(timeline.value)
+    .filter(note => note.measure > firstMeasure.value && note.measure <= lastMeasure.value + 1)
+    .map(note => note.seconds)
+  : [])
 const measureCount = computed(() => {
   const count = timeline.value?.measures.length ?? 0
   return t(count === 1 ? 'oneMeasure' : 'measureCount', { count })
@@ -117,7 +125,13 @@ function configureRange(): void {
   if (lastMeasure.value < firstMeasure.value) lastMeasure.value = firstMeasure.value
   engine?.setRange(firstMeasure.value, lastMeasure.value, loop.value, countIn.value)
   resetCount.value++
+  matchedNotes = 0
+  configureFollow()
+}
+
+function configureFollow(): void {
   clearFollowTempo()
+  engine?.setFollowOnsets(follow.value ? followOnsets.value : [], matchedNotes)
   tick()
 }
 
@@ -149,6 +163,15 @@ function followPerformance(measured: number | null): void {
   applyRate()
 }
 
+function updateMatchedNotes(count: number, pass: number): void {
+  if (!engine || pass !== engine.iteration) return
+  matchedNotes = count
+  if (!follow.value) return
+  if (count === 0) engine.setFollowOnsets(followOnsets.value)
+  else engine.matchNotes(count)
+  tick()
+}
+
 function configureTempo(): void {
   clearFollowTempo()
   tick()
@@ -156,6 +179,7 @@ function configureTempo(): void {
 
 function reset(): void {
   resetCount.value++
+  matchedNotes = 0
   engine?.reset()
   clearFollowTempo()
   tick()
@@ -167,6 +191,8 @@ function tick(): void {
     if (!engine) return
     position.value = engine.position(); playbackState.value = engine.state
     countingIn.value = engine.countingIn
+    waitingForNote.value = engine.waitingForNote
+    if (iteration.value !== engine.iteration) matchedNotes = 0
     if (iteration.value !== engine.iteration
       || (following.value && (engine.state !== 'playing' || performance.now() - lastEstimate > 6000))) {
       clearFollowTempo()
@@ -331,13 +357,13 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
           </label>
           <label><input v-model="metronome" type="checkbox" @change="engine?.setMetronome(metronome)"> {{ t('metronome') }}</label>
           <label>{{ t('conductorTiming') }}
-            <select v-model="follow" @change="configureTempo">
+            <select v-model="follow" @change="configureFollow">
               <option :value="false">{{ t('scoreTempo') }}</option>
               <option :value="true">{{ t('followPerformance') }}</option>
             </select>
           </label>
           <p v-if="follow" class="count-in">
-            {{ following ? t('followingAt', { bpm: displayedBpm }) : t('followHelp') }}
+            {{ !followOnsets.length ? t('micRange') : waitingForNote ? t('waitingForPerformedNote') : following ? t('followingAt', { bpm: displayedBpm }) : t('followHelp') }}
           </p>
           <p v-if="metronome" class="count-in">{{ t('headphones') }}</p>
         </fieldset>
@@ -384,6 +410,7 @@ onBeforeUnmount(() => { scoreRequest++; cancelAnimationFrame(frame); engine?.dis
           :playback-state="playbackState"
           :speed="speed / 100"
           :follow="follow"
+          @matched-notes="updateMatchedNotes"
           @tempo-estimate="followPerformance"
           @retry-measure="retryMeasure"
         />

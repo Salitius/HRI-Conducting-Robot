@@ -27,7 +27,7 @@ Open the local URL printed by Vite. Use the header language selector to switch b
 
 Select **Start microphone** in **Live practice**, grant permission, and play the selected part from the selected start measure, one note at a time. The panel shows the current target and compares the detected pitch against it. After three matched notes it compares recent note spacing with the score and offers a practice tip. The practice review shows first-try pitch matches and recent timing by measure, and lets you select a measure to retry. In loop mode, the microphone starts a new comparison at each pass. Otherwise it turns off after the final matched note. Use headphones with the audible metronome to keep clicks out of the microphone.
 
-To try adaptive conducting, choose **Follow performance** under **Practice tempo**, start the microphone and conductor, and play the selected part. After three matched notes the conductor starts adjusting gradually from the selected speed. It returns to that speed when a new loop begins or if estimates stop arriving. **Score tempo** keeps the selected speed fixed.
+Choose **Follow performance** under **Practice tempo**, start the microphone and conductor, and play the selected melody. The conductor holds at each note until the microphone matches it. It moves between notes at the selected speed and adjusts gradually as it estimates your tempo. **Score tempo** runs continuously at the selected speed.
 
 ## Commands
 

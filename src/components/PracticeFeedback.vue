@@ -21,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   retryMeasure: [measure: number]
   tempoEstimate: [ratio: number | null]
+  matchedNotes: [count: number, iteration: number]
 }>()
 const review = shallowRef<MeasureReview[]>([])
 let session: PracticeSession | undefined
@@ -133,6 +134,7 @@ async function toggle(): Promise<void> {
     let iteration = props.iteration
     let lastSample = -Infinity
     state.value = 'listening'
+    emit('matchedNotes', 0, iteration)
 
     const update = () => {
       if (!session) return
@@ -150,8 +152,9 @@ async function toggle(): Promise<void> {
         const { midi, level } = detectPitch(samples, audio.sampleRate, difference)
         const acceptedIndex = session.accepted ? session.index : -1
         session.sample(now, midi, level)
-        if (props.follow && session.accepted && session.index !== acceptedIndex && session.tempoRatio !== null) {
-          emit('tempoEstimate', session.tempoRatio)
+        if (session.accepted && session.index !== acceptedIndex) {
+          if (props.follow && session.tempoRatio !== null) emit('tempoEstimate', session.tempoRatio)
+          emit('matchedNotes', session.index + 1, iteration)
         }
         result.value = { index: session.index, accepted: session.accepted, detected: session.detected, tempoRatio: session.tempoRatio }
         if (session.complete) {
@@ -174,7 +177,7 @@ async function toggle(): Promise<void> {
   }
 }
 
-watch(() => [props.timeline, props.resetCount, props.speed, props.follow], () => {
+watch([() => props.timeline, () => props.resetCount, () => props.speed], () => {
   stop()
   session = undefined
   result.value = undefined
