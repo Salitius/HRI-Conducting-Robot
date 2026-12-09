@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accentFor, conductingMeter, conductingPosition, directionFor, patternFor, poseAt } from './conducting-patterns'
+import { accentFor, conductingMeter, conductingPosition, conductingStyles, directionFor, patternFor, poseAt } from './conducting-patterns'
 import type { MusicalPosition } from '../music/types'
 
 const position: MusicalPosition = { elapsedSeconds: 0, measureIndex: 0, measureNumber: '1', beatIndex: 0, beatProgress: 0, bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, quarterPosition: 0 }
@@ -9,11 +9,24 @@ describe('conducting patterns', () => {
     const pattern = patternFor(beats)
     expect(pattern).toHaveLength(beats)
     for (let index = 0; index < beats; index++) {
-      expect(poseAt(beats, index, 0)).toEqual(pattern[index])
-      expect(poseAt(beats, index, 1)).toEqual(pattern[(index + 1) % beats])
-      const before = poseAt(beats, index, 0.99999), after = poseAt(beats, index + 1, 0.00001)
-      expect(Math.hypot(before.x - after.x, before.y - after.y)).toBeLessThan(0.001)
+      for (const style of conductingStyles) {
+        expect(poseAt(beats, index, 0, style)).toEqual(pattern[index])
+        expect(poseAt(beats, index, 1, style)).toEqual(pattern[(index + 1) % beats])
+        const before = poseAt(beats, index, 0.99999, style)
+        const after = poseAt(beats, index + 1, 0.00001, style)
+        expect(Math.hypot(before.x - after.x, before.y - after.y)).toBeLessThan(0.001)
+      }
     }
+  })
+  it('gives staccato a sharp rebound and legato a wide sweep in two-beat meter', () => {
+    const downbeat = patternFor(2)[0]!
+    const normal = poseAt(2, 0, 0.08, 'normal')
+    const staccato = poseAt(2, 0, 0.08, 'staccato')
+    const legato = poseAt(2, 0, 0.08, 'legato')
+    expect(staccato.y - downbeat.y).toBeGreaterThan(2 * (normal.y - downbeat.y))
+    expect(legato.y - downbeat.y).toBeLessThan(0.5 * (normal.y - downbeat.y))
+    expect(poseAt(2, 0, 0.5, 'legato').x).toBeCloseTo(-0.3)
+    expect(poseAt(2, 1, 0.5, 'legato').x).toBeCloseTo(0.3)
   })
   it.each([2, 3, 4])('arrives downward and rebounds immediately on the first of %i beats', beats => {
     const downbeat = poseAt(beats, 0, 0)

@@ -7,10 +7,10 @@ export const conductingStyles = ['normal', 'staccato', 'legato'] as const
 export type ConductingStyle = (typeof conductingStyles)[number]
 export interface ConductingMeter { beats: number; unitsPerBeat: number; supported: boolean; compound: boolean }
 
-const reboundScale: Record<ConductingStyle, number> = {
-  normal: 1,
-  staccato: 1.25,
-  legato: 0.55,
+const gestureProfiles: Record<ConductingStyle, { rebound: number; beatEmphasis: number; sweep: number }> = {
+  normal: { rebound: 1, beatEmphasis: 0, sweep: 0 },
+  staccato: { rebound: 1.6, beatEmphasis: 1.85, sweep: 0 },
+  legato: { rebound: 0.25, beatEmphasis: -0.75, sweep: 0.4 },
 }
 
 const patterns: Record<number, GesturePose[]> = {
@@ -52,16 +52,15 @@ export function poseAt(beats: number, beatIndex: number, progress: number, style
   const from = pattern[index]!
   const to = pattern[(index + 1) % pattern.length]!
   const phase = Math.max(0, Math.min(1, progress))
-  // Staccato moves more quickly on either side of the beat.
-  const t = style === 'staccato'
-    ? phase + 0.8 * phase * (1 - phase) * (1 - 2 * phase)
-    : phase
+  const { rebound, beatEmphasis, sweep } = gestureProfiles[style]
+  // Positive emphasis concentrates motion at beat boundaries. Negative emphasis softens the arrival and departure.
+  const t = phase + beatEmphasis * phase * (1 - phase) * (1 - 2 * phase)
   const u = 1 - t
   const upbeat = pattern.length > 1 && (index + 1) % pattern.length === pattern.length - 1
   const lift = index === 0 ? 0.68 : 0.4
-  const rebound = reboundScale[style]
-  const c1 = { x: from.x, y: from.y + (index === pattern.length - 1 && pattern.length > 1 ? 0.12 : lift) * rebound }
-  const c2 = { x: to.x, y: to.y + (upbeat ? -0.38 : 0.5) * rebound }
+  const bow = index % 2 === 0 ? -sweep : sweep
+  const c1 = { x: from.x + bow, y: from.y + (index === pattern.length - 1 && pattern.length > 1 ? 0.12 : lift) * rebound }
+  const c2 = { x: to.x + bow, y: to.y + (upbeat ? -0.38 : 0.5) * rebound }
   return {
     x: u ** 3 * from.x + 3 * u ** 2 * t * c1.x + 3 * u * t ** 2 * c2.x + t ** 3 * to.x,
     y: u ** 3 * from.y + 3 * u ** 2 * t * c1.y + 3 * u * t ** 2 * c2.y + t ** 3 * to.y,
